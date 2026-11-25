@@ -39,6 +39,7 @@ if(BUILD_CONSOLE)
     add_executable(avl_console
       main.cpp
     )
+    target_include_directories(avl_console PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/console/include")
     target_link_libraries(avl_console PRIVATE avl_tree ftxui::ftxui)
 endif()
 
@@ -57,6 +58,7 @@ if(BUILD_TESTING)
       tests/avl_traversal_test.cpp
       tests/generator_test.cpp
     )
+    target_include_directories(avl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/console/include")
     target_link_libraries(avl_tests PRIVATE avl_tree GTest::gtest_main)
 
     include(GoogleTest)

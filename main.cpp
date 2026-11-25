@@ -1,3 +1,4 @@
+#include "print_tree.hpp"
 #include "avl_tree.hpp"
 #include "console/generator.hpp"
 
@@ -231,7 +232,7 @@ int main() {
         std::ostringstream traversal;
         std::size_t active_size = 0;
         auto write_tree = [&](const auto& tree) {
-            tree.print_tree(output, [](std::ostream& stream, const auto& value) {
+            print_tree(tree, output, [](std::ostream& stream, const auto& value) {
                 stream << value;
             });
             bool first = true;

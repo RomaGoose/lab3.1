@@ -1,3 +1,4 @@
+#include "print_tree.hpp"
 #include "../console/generator.hpp"
 
 #include <gtest/gtest.h>
@@ -33,8 +34,8 @@ TEST(generator_test, seed_reproduces_structure) {
     std::ostringstream first_output;
     std::ostringstream second_output;
     auto formatter = [](std::ostream& stream, int value) { stream << value; };
-    first.print_tree(first_output, formatter);
-    second.print_tree(second_output, formatter);
+    print_tree(first, first_output, formatter);
+    print_tree(second, second_output, formatter);
 
     EXPECT_EQ(first_output.str(), second_output.str());
 }

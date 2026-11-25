@@ -1,3 +1,4 @@
+#include "print_tree.hpp"
 #include "avl_tree.hpp"
 
 #include <gtest/gtest.h>
@@ -13,7 +14,7 @@ TEST(avl_print_test, empty_tree) {
     const avl_tree<int> tree;
     std::ostringstream output;
     int calls = 0;
-    tree.print_tree(output, [&](std::ostream& stream, const int& value) {
+    print_tree(tree, output, [&](std::ostream& stream, const int& value) {
         ++calls;
         stream << value;
     });
@@ -26,7 +27,7 @@ TEST(avl_print_test, single_node) {
     avl_tree<int> tree;
     tree.insert(42);
     std::ostringstream output;
-    tree.print_tree(output, [](std::ostream& stream, const int& value) {
+    print_tree(tree, output, [](std::ostream& stream, const int& value) {
         stream << value;
     });
 
@@ -38,7 +39,7 @@ TEST(avl_print_test, both_children_and_indentation) {
     for (int value : {4, 2, 6, 1, 3, 5, 7})
         tree.insert(value);
     std::ostringstream output;
-    tree.print_tree(output, [](std::ostream& stream, const int& value) {
+    print_tree(tree, output, [](std::ostream& stream, const int& value) {
         stream << value;
     });
 
@@ -59,7 +60,7 @@ TEST(avl_print_test, single_child_keeps_side_label) {
         tree.insert(2);
         tree.insert(child);
         std::ostringstream output;
-        tree.print_tree(output, [](std::ostream& stream, const int& value) {
+        print_tree(tree, output, [](std::ostream& stream, const int& value) {
             stream << value;
         });
 
@@ -87,7 +88,7 @@ TEST(avl_print_test, custom_formatter_without_copying) {
     };
     std::ostringstream output;
     const auto& view = tree;
-    view.print_tree(output, formatter);
+    print_tree(view, output, formatter);
 
     EXPECT_EQ(output.str(), "1: 2 [20]\n└── L: 2: 1 [10]\n");
 }
@@ -103,11 +104,11 @@ TEST(avl_print_test, formatter_exception_keeps_tree) {
         stream << value;
     };
     std::ostringstream partial;
-    EXPECT_THROW(tree.print_tree(partial, formatter), std::runtime_error);
+    EXPECT_THROW(print_tree(tree, partial, formatter), std::runtime_error);
     EXPECT_EQ(calls, 2);
 
     std::ostringstream output;
-    tree.print_tree(output, [](std::ostream& stream, const int& value) {
+    print_tree(tree, output, [](std::ostream& stream, const int& value) {
         stream << value;
     });
     EXPECT_EQ(output.str(), "2\n├── L: 1\n└── R: 3\n");
