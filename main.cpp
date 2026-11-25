@@ -23,23 +23,6 @@
 
 #include <unistd.h>
 
-struct record {
-    int id;
-    std::string name;
-};
-
-struct record_compare {
-    bool operator()(const record& left, const record& right) const;
-};
-
-bool record_compare::operator()(const record& left, const record& right) const {
-    return left.id < right.id;
-}
-
-std::ostream& operator<<(std::ostream& stream, const record& value) {
-    return stream << value.id << ": " << value.name;
-}
-
 std::optional<int> parse_number(std::string_view input) {
     auto first = input.find_first_not_of(" \t\n\r\f\v");
     if (first == std::string_view::npos) return std::nullopt;
@@ -64,8 +47,8 @@ int main() {
 
     if (!isatty(STDIN_FILENO)) return 0;
 
-    avl_tree<int> numbers;
-    avl_tree<record, record_compare> records;
+    avl_set<int> numbers;
+    avl_map<int, std::string> records;
     std::string number;
     std::string name;
     std::string count_text = "10";
@@ -106,7 +89,7 @@ int main() {
         }
 
         bool inserted = selected_mode == 0
-            ? numbers.insert(*value) : records.insert(record{*value, name});
+            ? numbers.insert(*value) : records.insert(*value, name);
         message = (inserted ? "Добавлено: " : "Уже есть: ") + std::to_string(*value);
     };
 
@@ -119,9 +102,9 @@ int main() {
             return;
         }
 
-        auto found = records.find(record{*value, {}});
+        auto found = records.find(*value);
         message = found
-            ? "Найдено: " + std::to_string(found->get().id) + ": " + found->get().name
+            ? "Найдено: " + std::to_string(*value) + ": " + found->get()
             : "Не найдено: " + std::to_string(*value);
     };
 
@@ -129,7 +112,7 @@ int main() {
         auto value = read_value();
         if (!value) return;
         bool erased = selected_mode == 0
-            ? numbers.erase(*value) : records.erase(record{*value, {}});
+            ? numbers.erase(*value) : records.erase(*value);
         message = (erased ? "Удалено: " : "Не найдено: ") + std::to_string(*value);
     };
 
@@ -232,13 +215,16 @@ int main() {
         std::ostringstream traversal;
         std::size_t active_size = 0;
         auto write_tree = [&](const auto& tree) {
-            print_tree(tree, output, [](std::ostream& stream, const auto& value) {
-                stream << value;
-            });
+            auto formatter = [](std::ostream& stream, int key, const auto& value) {
+                stream << key;
+                if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, std::string>)
+                    stream << ": " << value;
+            };
+            print_tree(tree, output, formatter);
             bool first = true;
-            tree.traverse(order_values[selected_order], [&](const auto& value) {
+            tree.traverse(order_values[selected_order], [&](int key, const auto& value) {
                 if (!first) traversal << ' ';
-                traversal << value;
+                formatter(traversal, key, value);
                 first = false;
             });
             active_size = tree.size();

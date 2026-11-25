@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 struct avl_tree_test_access;
 
@@ -25,17 +26,18 @@ enum class traversal_order {
 template<class Compare, class T>
 concept avl_compare = std::strict_weak_order<const Compare&, const T&, const T&>;
 
-template<class T, avl_compare<T> Compare = std::less<T>>
+template<class Key, class Value = std::monostate, avl_compare<Key> Compare = std::less<Key>>
 class avl_tree {
     private:
         struct node {
-            T value;
+            const Key key;
+            Value value;
             int height = 1;
             std::unique_ptr<node> left;
             std::unique_ptr<node> right;
 
-            template<class U>
-            explicit node(U&& value);
+            template<class K, class V>
+            node(K&& key, V&& value);
         };
 
         Compare compare{};
@@ -45,11 +47,15 @@ class avl_tree {
     public:
         avl_tree() requires std::default_initializable<Compare> = default;
         
-        explicit avl_tree(Compare compare)
+        explicit avl_tree(const Compare& compare)
+            requires std::constructible_from<Compare, const Compare&>;
+
+        explicit avl_tree(Compare&& compare)
             requires std::constructible_from<Compare, Compare&&>;
             
         avl_tree(const avl_tree& other)
-            requires std::constructible_from<T, const T&> &&
+            requires std::constructible_from<Key, const Key&> &&
+                     std::constructible_from<Value, const Value&> &&
                      std::constructible_from<Compare, const Compare&>;
                      
         avl_tree(avl_tree&& other)
@@ -66,25 +72,41 @@ class avl_tree {
 
         std::size_t size() const noexcept;
         bool empty() const noexcept;
-        std::optional<std::reference_wrapper<const T>> find(const T& value) const;
-        bool contains(const T& value) const;
+        std::optional<std::reference_wrapper<Value>> find(const Key& key);
+        std::optional<std::reference_wrapper<const Value>> find(const Key& key) const;
+        bool contains(const Key& value) const;
 
-        bool insert(const T& value)
-            requires std::constructible_from<T, const T&>;
-        bool insert(T&& value)
-            requires std::constructible_from<T, T&&>;
-        bool erase(const T& value);
+        bool insert(const Key& key)
+            requires std::same_as<Value, std::monostate> &&
+                     std::constructible_from<Key, const Key&>;
+        bool insert(Key&& key)
+            requires std::same_as<Value, std::monostate> &&
+                     std::constructible_from<Key, Key&&>;
+
+        template<class V>
+            requires std::constructible_from<Key, const Key&> &&
+                     std::constructible_from<Value, V&&>
+        bool insert(const Key& key, V&& value);
+
+        template<class V>
+            requires std::constructible_from<Key, Key&&> &&
+                     std::constructible_from<Value, V&&>
+        bool insert(Key&& key, V&& value);
+
+        bool erase(const Key& key);
 
         template<class Visitor>
-            requires std::invocable<Visitor&, const T&>
+            requires std::invocable<Visitor&, const Key&, const Value&>
         void traverse(traversal_order order, Visitor&& visitor) const;
 
     private:
-        bool compare_values(const T& left, const T& right) const;
+        bool compare_values(const Key& left, const Key& right) const;
 
-        template<class U>
-        bool insert_node(std::unique_ptr<node>& current, U&& value);
-        bool erase_node(std::unique_ptr<node>& current, const T& value);
+        node* find_node(const Key& key) const;
+
+        template<class K, class V>
+        bool insert_node(std::unique_ptr<node>& current, K&& key, V&& value);
+        bool erase_node(std::unique_ptr<node>& current, const Key& value);
         
         static int height(const std::unique_ptr<node>& current) noexcept;
         static int balance_factor(const std::unique_ptr<node>& current) noexcept;
@@ -103,44 +125,59 @@ class avl_tree {
             const node* current, Visitor& visitor, int root_position, bool reverse
         );
 
-        template<class U, avl_compare<U> C, class Formatter>
-            requires std::invocable<Formatter&, std::ostream&, const U&>
-        friend void print_tree(const avl_tree<U, C>& tree, std::ostream& stream, Formatter&& formatter);
+        template<class K, class V, avl_compare<K> C, class Formatter>
+            requires std::invocable<Formatter&, std::ostream&, const K&, const V&>
+        friend void print_tree(
+            const avl_tree<K, V, C>& tree, std::ostream& stream, Formatter&& formatter
+        );
 
         friend struct avl_tree_test_access;
 };
 
-template<class T, avl_compare<T> Compare>
-template<class U>
-avl_tree<T, Compare>::node::node(U&& value) : value(std::forward<U>(value)) {}
+template<class Key, class Compare = std::less<Key>>
+using avl_set = avl_tree<Key, std::monostate, Compare>;
 
-template<class T, avl_compare<T> Compare>
-avl_tree<T, Compare>::avl_tree(Compare compare)
+template<class Key, class Value, class Compare = std::less<Key>>
+using avl_map = avl_tree<Key, Value, Compare>;
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class K, class V>
+avl_tree<Key, Value, Compare>::node::node(K&& key, V&& value)
+    : key(std::forward<K>(key)), value(std::forward<V>(value)) {}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+avl_tree<Key, Value, Compare>::avl_tree(const Compare& compare)
+    requires std::constructible_from<Compare, const Compare&>
+    : compare(compare) {}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+avl_tree<Key, Value, Compare>::avl_tree(Compare&& compare)
     requires std::constructible_from<Compare, Compare&&>
     : compare(std::move(compare)) {}
 
-template<class T, avl_compare<T> Compare>
-avl_tree<T, Compare>::avl_tree(const avl_tree& other)
-    requires std::constructible_from<T, const T&> &&
+template<class Key, class Value, avl_compare<Key> Compare>
+avl_tree<Key, Value, Compare>::avl_tree(const avl_tree& other)
+    requires std::constructible_from<Key, const Key&> &&
+             std::constructible_from<Value, const Value&> &&
              std::constructible_from<Compare, const Compare&>
     : compare(other.compare), root(clone(other.root.get())), size_(other.size_) {}
 
-template<class T, avl_compare<T> Compare>
-avl_tree<T, Compare>::avl_tree(avl_tree&& other)
+template<class Key, class Value, avl_compare<Key> Compare>
+avl_tree<Key, Value, Compare>::avl_tree(avl_tree&& other)
     noexcept(std::is_nothrow_move_constructible_v<Compare>)
     requires std::constructible_from<Compare, Compare&&>
     : compare(std::move(other.compare)), root(std::move(other.root)),
       size_(std::exchange(other.size_, 0)) {}
 
-template<class T, avl_compare<T> Compare>
-avl_tree<T, Compare>& avl_tree<T, Compare>::operator=(avl_tree other) noexcept
+template<class Key, class Value, avl_compare<Key> Compare>
+avl_tree<Key, Value, Compare>& avl_tree<Key, Value, Compare>::operator=(avl_tree other) noexcept
     requires std::is_nothrow_swappable_v<Compare> {
     swap(other);
     return *this;
 }
 
-template<class T, avl_compare<T> Compare>
-void avl_tree<T, Compare>::swap(avl_tree& other) noexcept
+template<class Key, class Value, avl_compare<Key> Compare>
+void avl_tree<Key, Value, Compare>::swap(avl_tree& other) noexcept
     requires std::is_nothrow_swappable_v<Compare> {
     using std::swap;
     swap(compare, other.compare);
@@ -148,85 +185,118 @@ void avl_tree<T, Compare>::swap(avl_tree& other) noexcept
     swap(size_, other.size_);
 }
 
-template<class T, avl_compare<T> Compare>
-void swap(avl_tree<T, Compare>& left, avl_tree<T, Compare>& right) noexcept
+template<class Key, class Value, avl_compare<Key> Compare>
+void swap(avl_tree<Key, Value, Compare>& left, avl_tree<Key, Value, Compare>& right) noexcept
     requires std::is_nothrow_swappable_v<Compare> {
     left.swap(right);
 }
 
-template<class T, avl_compare<T> Compare>
-std::unique_ptr<typename avl_tree<T, Compare>::node>
-avl_tree<T, Compare>::clone(const node* current) {
+template<class Key, class Value, avl_compare<Key> Compare>
+std::unique_ptr<typename avl_tree<Key, Value, Compare>::node>
+avl_tree<Key, Value, Compare>::clone(const node* current) {
     if (!current) return nullptr;
 
-    auto result = std::make_unique<node>(current->value);
+    auto result = std::make_unique<node>(current->key, current->value);
     result->height = current->height;
     result->left = clone(current->left.get());
     result->right = clone(current->right.get());
     return result;
 }
 
-template<class T, avl_compare<T> Compare>
-bool avl_tree<T, Compare>::compare_values(const T& left, const T& right) const {
+template<class Key, class Value, avl_compare<Key> Compare>
+bool avl_tree<Key, Value, Compare>::compare_values(const Key& left, const Key& right) const {
     return std::invoke(compare, left, right);
 }
 
-template<class T, avl_compare<T> Compare>
-std::size_t avl_tree<T, Compare>::size() const noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+std::size_t avl_tree<Key, Value, Compare>::size() const noexcept {
     return size_;
 }
 
-template<class T, avl_compare<T> Compare>
-bool avl_tree<T, Compare>::empty() const noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+bool avl_tree<Key, Value, Compare>::empty() const noexcept {
     return size_ == 0;
 }
 
-template<class T, avl_compare<T> Compare>
-std::optional<std::reference_wrapper<const T>>
-avl_tree<T, Compare>::find(const T& value) const {
-    const node* current = root.get();
+template<class Key, class Value, avl_compare<Key> Compare>
+auto avl_tree<Key, Value, Compare>::find_node(const Key& key) const -> node* {
+    auto* current = root.get();
     while (current) {
-        if (compare_values(value, current->value))
+        if (compare_values(key, current->key))
             current = current->left.get();
-        else if (compare_values(current->value, value))
+        else if (compare_values(current->key, key))
             current = current->right.get();
         else
-            return std::cref(current->value);
+            return current;
     }
+    return nullptr;
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+std::optional<std::reference_wrapper<Value>>
+avl_tree<Key, Value, Compare>::find(const Key& key) {
+    if (auto* found = find_node(key)) return std::ref(found->value);
     return std::nullopt;
 }
 
-template<class T, avl_compare<T> Compare>
-bool avl_tree<T, Compare>::contains(const T& value) const {
-    return find(value).has_value();
+template<class Key, class Value, avl_compare<Key> Compare>
+std::optional<std::reference_wrapper<const Value>>
+avl_tree<Key, Value, Compare>::find(const Key& key) const {
+    if (const auto* found = find_node(key)) return std::cref(found->value);
+    return std::nullopt;
 }
 
-template<class T, avl_compare<T> Compare>
-bool avl_tree<T, Compare>::insert(const T& value)
-    requires std::constructible_from<T, const T&> {
-    return insert_node(root, value);
+template<class Key, class Value, avl_compare<Key> Compare>
+bool avl_tree<Key, Value, Compare>::contains(const Key& key) const {
+    return find_node(key) != nullptr;
 }
 
-template<class T, avl_compare<T> Compare>
-bool avl_tree<T, Compare>::insert(T&& value)
-    requires std::constructible_from<T, T&&> {
-    return insert_node(root, std::move(value));
+template<class Key, class Value, avl_compare<Key> Compare>
+bool avl_tree<Key, Value, Compare>::insert(const Key& key)
+    requires std::same_as<Value, std::monostate> &&
+             std::constructible_from<Key, const Key&> {
+    return insert(key, std::monostate{});
 }
 
-template<class T, avl_compare<T> Compare>
-template<class U>
-bool avl_tree<T, Compare>::insert_node(std::unique_ptr<node>& current, U&& value) {
+template<class Key, class Value, avl_compare<Key> Compare>
+bool avl_tree<Key, Value, Compare>::insert(Key&& key)
+    requires std::same_as<Value, std::monostate> &&
+             std::constructible_from<Key, Key&&> {
+    return insert(std::move(key), std::monostate{});
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class V>
+    requires std::constructible_from<Key, const Key&> &&
+             std::constructible_from<Value, V&&>
+bool avl_tree<Key, Value, Compare>::insert(const Key& key, V&& value) {
+    return insert_node(root, key, std::forward<V>(value));
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class V>
+    requires std::constructible_from<Key, Key&&> &&
+             std::constructible_from<Value, V&&>
+bool avl_tree<Key, Value, Compare>::insert(Key&& key, V&& value) {
+    return insert_node(root, std::move(key), std::forward<V>(value));
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class K, class V>
+bool avl_tree<Key, Value, Compare>::insert_node(
+    std::unique_ptr<node>& current, K&& key, V&& value
+) {
     if (!current) {
-        current = std::make_unique<node>(std::forward<U>(value));
+        current = std::make_unique<node>(std::forward<K>(key), std::forward<V>(value));
         ++size_;
         return true;
     }
 
     bool inserted;
-    if (compare_values(value, current->value))
-        inserted = insert_node(current->left, std::forward<U>(value));
-    else if (compare_values(current->value, value))
-        inserted = insert_node(current->right, std::forward<U>(value));
+    if (compare_values(key, current->key))
+        inserted = insert_node(current->left, std::forward<K>(key), std::forward<V>(value));
+    else if (compare_values(current->key, key))
+        inserted = insert_node(current->right, std::forward<K>(key), std::forward<V>(value));
     else
         return false;
 
@@ -234,23 +304,23 @@ bool avl_tree<T, Compare>::insert_node(std::unique_ptr<node>& current, U&& value
     return inserted;
 }
 
-template<class T, avl_compare<T> Compare>
-int avl_tree<T, Compare>::height(const std::unique_ptr<node>& current) noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+int avl_tree<Key, Value, Compare>::height(const std::unique_ptr<node>& current) noexcept {
     return current ? current->height : 0;
 }
 
-template<class T, avl_compare<T> Compare>
-int avl_tree<T, Compare>::balance_factor(const std::unique_ptr<node>& current) noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+int avl_tree<Key, Value, Compare>::balance_factor(const std::unique_ptr<node>& current) noexcept {
     return height(current->left) - height(current->right);
 }
 
-template<class T, avl_compare<T> Compare>
-void avl_tree<T, Compare>::update_height(node& current) noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+void avl_tree<Key, Value, Compare>::update_height(node& current) noexcept {
     current.height = 1 + std::max(height(current.left), height(current.right));
 }
 
-template<class T, avl_compare<T> Compare>
-void avl_tree<T, Compare>::rotate_left(std::unique_ptr<node>& current) noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+void avl_tree<Key, Value, Compare>::rotate_left(std::unique_ptr<node>& current) noexcept {
     auto next = std::move(current->right);
     current->right = std::move(next->left);
     update_height(*current);
@@ -259,8 +329,8 @@ void avl_tree<T, Compare>::rotate_left(std::unique_ptr<node>& current) noexcept 
     current = std::move(next);
 }
 
-template<class T, avl_compare<T> Compare>
-void avl_tree<T, Compare>::rotate_right(std::unique_ptr<node>& current) noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+void avl_tree<Key, Value, Compare>::rotate_right(std::unique_ptr<node>& current) noexcept {
     auto next = std::move(current->left);
     current->left = std::move(next->right);
     update_height(*current);
@@ -269,8 +339,8 @@ void avl_tree<T, Compare>::rotate_right(std::unique_ptr<node>& current) noexcept
     current = std::move(next);
 }
 
-template<class T, avl_compare<T> Compare>
-void avl_tree<T, Compare>::balance(std::unique_ptr<node>& current) noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+void avl_tree<Key, Value, Compare>::balance(std::unique_ptr<node>& current) noexcept {
     update_height(*current);
     int factor = balance_factor(current);
     if (factor > 1) {
@@ -285,22 +355,22 @@ void avl_tree<T, Compare>::balance(std::unique_ptr<node>& current) noexcept {
     }
 }
 
-template<class T, avl_compare<T> Compare>
-bool avl_tree<T, Compare>::erase(const T& value) {
-    bool erased = erase_node(root, value);
+template<class Key, class Value, avl_compare<Key> Compare>
+bool avl_tree<Key, Value, Compare>::erase(const Key& key) {
+    bool erased = erase_node(root, key);
     if (erased) --size_;
     return erased;
 }
 
-template<class T, avl_compare<T> Compare>
-bool avl_tree<T, Compare>::erase_node(std::unique_ptr<node>& current, const T& value) {
+template<class Key, class Value, avl_compare<Key> Compare>
+bool avl_tree<Key, Value, Compare>::erase_node(std::unique_ptr<node>& current, const Key& key) {
     if (!current) return false;
 
-    if (compare_values(value, current->value)) {
-        if (!erase_node(current->left, value)) return false;
+    if (compare_values(key, current->key)) {
+        if (!erase_node(current->left, key)) return false;
     }
-    else if (compare_values(current->value, value)) {
-        if (!erase_node(current->right, value)) return false;
+    else if (compare_values(current->key, key)) {
+        if (!erase_node(current->right, key)) return false;
     }
     else {
         auto removed = std::move(current);
@@ -320,9 +390,9 @@ bool avl_tree<T, Compare>::erase_node(std::unique_ptr<node>& current, const T& v
     return true;
 }
 
-template<class T, avl_compare<T> Compare>
-std::unique_ptr<typename avl_tree<T, Compare>::node>
-avl_tree<T, Compare>::detach_min(std::unique_ptr<node>& current) noexcept {
+template<class Key, class Value, avl_compare<Key> Compare>
+std::unique_ptr<typename avl_tree<Key, Value, Compare>::node>
+avl_tree<Key, Value, Compare>::detach_min(std::unique_ptr<node>& current) noexcept {
     if (!current->left) {
         auto result = std::move(current);
         current = std::move(result->right);
@@ -334,10 +404,10 @@ avl_tree<T, Compare>::detach_min(std::unique_ptr<node>& current) noexcept {
     return result;
 }
 
-template<class T, avl_compare<T> Compare>
+template<class Key, class Value, avl_compare<Key> Compare>
 template<class Visitor>
-    requires std::invocable<Visitor&, const T&>
-void avl_tree<T, Compare>::traverse(traversal_order order, Visitor&& visitor) const {
+    requires std::invocable<Visitor&, const Key&, const Value&>
+void avl_tree<Key, Value, Compare>::traverse(traversal_order order, Visitor&& visitor) const {
     switch (order) {
         case traversal_order::root_left_right:
             traverse_node(root.get(), visitor, 0, false);
@@ -362,9 +432,9 @@ void avl_tree<T, Compare>::traverse(traversal_order order, Visitor&& visitor) co
     }
 }
 
-template<class T, avl_compare<T> Compare>
+template<class Key, class Value, avl_compare<Key> Compare>
 template<class Visitor>
-void avl_tree<T, Compare>::traverse_node(
+void avl_tree<Key, Value, Compare>::traverse_node(
     const node* current, Visitor& visitor, int root_position, bool reverse
 ) {
     if (!current) return;
@@ -373,9 +443,9 @@ void avl_tree<T, Compare>::traverse_node(
     const node* second = current->right.get();
     if (reverse) std::swap(first, second);
 
-    if (root_position == 0) std::invoke(visitor, current->value);
+    if (root_position == 0) std::invoke(visitor, current->key, current->value);
     traverse_node(first, visitor, root_position, reverse);
-    if (root_position == 1) std::invoke(visitor, current->value);
+    if (root_position == 1) std::invoke(visitor, current->key, current->value);
     traverse_node(second, visitor, root_position, reverse);
-    if (root_position == 2) std::invoke(visitor, current->value);
+    if (root_position == 2) std::invoke(visitor, current->key, current->value);
 }

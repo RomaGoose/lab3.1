@@ -10,7 +10,7 @@
 TEST(generator_test, fills_inclusive_range_without_duplicates) {
     auto tree = generate_tree(10, -4, 5, 42);
     std::vector<int> values;
-    tree.traverse(traversal_order::left_root_right, [&](int value) {
+    tree.traverse(traversal_order::left_root_right, [&](int value, const auto&) {
         values.push_back(value);
     });
 
@@ -21,7 +21,7 @@ TEST(generator_test, respects_count_and_range) {
     auto tree = generate_tree(10, -100, 100, 42);
 
     EXPECT_EQ(tree.size(), 10u);
-    tree.traverse(traversal_order::left_root_right, [](int value) {
+    tree.traverse(traversal_order::left_root_right, [](int value, const auto&) {
         EXPECT_GE(value, -100);
         EXPECT_LE(value, 100);
     });
@@ -33,7 +33,7 @@ TEST(generator_test, seed_reproduces_structure) {
     auto second = generate_tree(10, -100, 100, 42);
     std::ostringstream first_output;
     std::ostringstream second_output;
-    auto formatter = [](std::ostream& stream, int value) { stream << value; };
+    auto formatter = [](std::ostream& stream, int value, const auto&) { stream << value; };
     print_tree(first, first_output, formatter);
     print_tree(second, second_output, formatter);
 

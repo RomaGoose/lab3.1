@@ -10,7 +10,7 @@
 
 
 TEST(avl_tree_test, empty_tree) {
-    avl_tree<int> tree;
+    avl_set<int> tree;
 
     EXPECT_TRUE(tree.empty());
     EXPECT_EQ(tree.size(), 0u);
@@ -19,7 +19,7 @@ TEST(avl_tree_test, empty_tree) {
 }
 
 TEST(avl_tree_test, insert_find_and_duplicate) {
-    avl_tree<int> tree;
+    avl_set<int> tree;
     const int value = 10;
 
     EXPECT_TRUE(tree.insert(value));
@@ -30,7 +30,6 @@ TEST(avl_tree_test, insert_find_and_duplicate) {
     EXPECT_FALSE(tree.empty());
     for (int key : {5, 10, 15}) {
         ASSERT_TRUE(tree.find(key));
-        EXPECT_EQ(tree.find(key)->get(), key);
         EXPECT_TRUE(tree.contains(key));
     }
     EXPECT_FALSE(tree.contains(7));
@@ -43,7 +42,7 @@ TEST(avl_tree_test, insertion_rotations) {
 
     for (const auto& order : orders) {
         SCOPED_TRACE(::testing::PrintToString(order));
-        avl_tree<int> tree;
+        avl_set<int> tree;
         for (int value : order) {
             ASSERT_TRUE(tree.insert(value));
             avl_tree_test_access::check(tree);
@@ -60,15 +59,15 @@ TEST(avl_tree_test, rotations_preserve_references) {
 
     for (const auto& order : orders) {
         SCOPED_TRACE(::testing::PrintToString(order));
-        avl_tree<int> tree;
+        avl_set<int> tree;
         tree.insert(order[0]);
         tree.insert(order[1]);
         auto first = tree.find(order[0]);
         auto second = tree.find(order[1]);
         ASSERT_TRUE(first);
         ASSERT_TRUE(second);
-        const int* first_address = &first->get();
-        const int* second_address = &second->get();
+        const std::monostate* first_address = &first->get();
+        const std::monostate* second_address = &second->get();
 
         tree.insert(order[2]);
 
@@ -78,13 +77,11 @@ TEST(avl_tree_test, rotations_preserve_references) {
         ASSERT_TRUE(second_after);
         EXPECT_EQ(&first_after->get(), first_address);
         EXPECT_EQ(&second_after->get(), second_address);
-        EXPECT_EQ(first->get(), order[0]);
-        EXPECT_EQ(second->get(), order[1]);
     }
 }
 
 TEST(avl_tree_test, erase_leaf_one_child_and_root) {
-    avl_tree<int> tree;
+    avl_set<int> tree;
     EXPECT_FALSE(tree.erase(10));
     for (int value : {20, 10, 30, 25})
         tree.insert(value);
@@ -108,7 +105,7 @@ TEST(avl_tree_test, erase_leaf_one_child_and_root) {
 TEST(avl_tree_test, erase_root_with_one_child) {
     for (int child : {10, 30}) {
         SCOPED_TRACE(child);
-        avl_tree<int> tree;
+        avl_set<int> tree;
         tree.insert(20);
         tree.insert(child);
         ASSERT_TRUE(tree.erase(20));
@@ -127,12 +124,12 @@ TEST(avl_tree_test, erase_two_children_preserves_other_nodes) {
 
     for (const auto& order : orders) {
         SCOPED_TRACE(::testing::PrintToString(order));
-        avl_tree<int> tree;
+        avl_set<int> tree;
         for (int value : order)
             tree.insert(value);
 
         int removed = order.front();
-        std::vector<const int*> addresses;
+        std::vector<const std::monostate*> addresses;
         for (int value : order) {
             auto found = tree.find(value);
             ASSERT_TRUE(found);
@@ -145,7 +142,6 @@ TEST(avl_tree_test, erase_two_children_preserves_other_nodes) {
         for (std::size_t i = 1; i < order.size(); ++i) {
             ASSERT_TRUE(tree.find(order[i]));
             EXPECT_EQ(&tree.find(order[i])->get(), addresses[i]);
-            EXPECT_EQ(tree.find(order[i])->get(), order[i]);
         }
         avl_tree_test_access::check(tree);
     }
@@ -160,7 +156,7 @@ TEST(avl_tree_test, deletion_rotations) {
 
     for (std::size_t i = 0; i < orders.size(); ++i) {
         SCOPED_TRACE(i);
-        avl_tree<int> tree;
+        avl_set<int> tree;
         for (int value : orders[i])
             tree.insert(value);
         ASSERT_TRUE(tree.erase(removed[i]));
@@ -171,7 +167,7 @@ TEST(avl_tree_test, deletion_rotations) {
 }
 
 TEST(avl_tree_test, sorted_insertions_and_repeated_deletions) {
-    avl_tree<int> tree;
+    avl_set<int> tree;
     constexpr int count = 512;
     for (int value = 0; value < count; ++value) {
         ASSERT_TRUE(tree.insert(value));
@@ -192,12 +188,11 @@ TEST(avl_tree_test, sorted_insertions_and_repeated_deletions) {
     ASSERT_TRUE(tree.insert(42));
     EXPECT_EQ(tree.size(), 1u);
     ASSERT_TRUE(tree.find(42));
-    EXPECT_EQ(tree.find(42)->get(), 42);
     avl_tree_test_access::check(tree);
 }
 
 TEST(avl_tree_test, random_operations_match_set) {
-    avl_tree<int> tree;
+    avl_set<int> tree;
     std::set<int> expected;
     std::mt19937 random(42);
     std::uniform_int_distribution<int> keys(-100, 100);
@@ -220,14 +215,14 @@ TEST(avl_tree_test, random_operations_match_set) {
 
         std::vector<int> values;
         tree.traverse(traversal_order::left_root_right,
-            [&](const int& item) { values.push_back(item); });
+            [&](const int& item, const auto&) { values.push_back(item); });
         EXPECT_EQ(values, (std::vector<int>(expected.begin(), expected.end())));
         avl_tree_test_access::check(tree);
     }
 }
 
 TEST(avl_tree_test, integer_limits) {
-    avl_tree<int> tree;
+    avl_set<int> tree;
     int low = std::numeric_limits<int>::min();
     int high = std::numeric_limits<int>::max();
 

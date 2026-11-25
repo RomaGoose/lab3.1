@@ -18,7 +18,7 @@ struct mutable_compare {
 };
 
 template<class T, class Compare>
-concept valid_tree = requires { typename avl_tree<T, Compare>; };
+concept valid_tree = requires { typename avl_set<T, Compare>; };
 
 template<class Tree, class T>
 concept can_insert_copy = requires(Tree& tree, const T& value) {
@@ -27,11 +27,11 @@ concept can_insert_copy = requires(Tree& tree, const T& value) {
 
 static_assert(!valid_tree<int, invalid_compare>);
 static_assert(!valid_tree<int, mutable_compare>);
-static_assert(!std::is_copy_constructible_v<avl_tree<std::unique_ptr<int>>>);
-static_assert(!std::is_copy_assignable_v<avl_tree<std::unique_ptr<int>>>);
-static_assert(std::is_move_constructible_v<avl_tree<std::unique_ptr<int>>>);
-static_assert(std::is_move_assignable_v<avl_tree<std::unique_ptr<int>>>);
-static_assert(!can_insert_copy<avl_tree<std::unique_ptr<int>>, std::unique_ptr<int>>);
+static_assert(!std::is_copy_constructible_v<avl_set<std::unique_ptr<int>>>);
+static_assert(!std::is_copy_assignable_v<avl_set<std::unique_ptr<int>>>);
+static_assert(std::is_move_constructible_v<avl_set<std::unique_ptr<int>>>);
+static_assert(std::is_move_assignable_v<avl_set<std::unique_ptr<int>>>);
+static_assert(!can_insert_copy<avl_set<std::unique_ptr<int>>, std::unique_ptr<int>>);
 
 struct int_compare {
     bool descending;
@@ -88,23 +88,23 @@ struct key_compare {
     }
 };
 
-static_assert(!std::default_initializable<avl_tree<int, configured_compare>>);
+static_assert(!std::default_initializable<avl_set<int, configured_compare>>);
 static_assert(std::constructible_from<
-    avl_tree<int, configured_compare>, configured_compare>);
-static_assert(!std::is_copy_constructible_v<avl_tree<int, move_only_compare>>);
-static_assert(std::is_move_constructible_v<avl_tree<int, move_only_compare>>);
-static_assert(std::is_nothrow_move_constructible_v<avl_tree<int>>);
+    avl_set<int, configured_compare>, configured_compare>);
+static_assert(!std::is_copy_constructible_v<avl_set<int, move_only_compare>>);
+static_assert(std::is_move_constructible_v<avl_set<int, move_only_compare>>);
+static_assert(std::is_nothrow_move_constructible_v<avl_set<int>>);
 static_assert(!std::is_nothrow_move_constructible_v<
-    avl_tree<int, throwing_move_compare>>);
-static_assert(!std::is_copy_assignable_v<avl_tree<int, throwing_swap_compare>>);
-static_assert(!std::is_move_assignable_v<avl_tree<int, throwing_swap_compare>>);
-static_assert(std::is_move_constructible_v<avl_tree<copy_only, key_compare>>);
+    avl_set<int, throwing_move_compare>>);
+static_assert(!std::is_copy_assignable_v<avl_set<int, throwing_swap_compare>>);
+static_assert(!std::is_move_assignable_v<avl_set<int, throwing_swap_compare>>);
+static_assert(std::is_move_constructible_v<avl_set<copy_only, key_compare>>);
 static_assert(std::is_same_v<
-    decltype(std::declval<const avl_tree<int>&>().find(0)),
-    std::optional<std::reference_wrapper<const int>>>);
+    decltype(std::declval<const avl_set<int>&>().find(0)),
+    std::optional<std::reference_wrapper<const std::monostate>>>);
 
 TEST(avl_value_test, comparator_with_state) {
-    avl_tree<int, int_compare> tree(int_compare{true});
+    avl_set<int, int_compare> tree(int_compare{true});
     for (int value : {2, 1, 3})
         tree.insert(value);
 
@@ -115,11 +115,11 @@ TEST(avl_value_test, comparator_with_state) {
 }
 
 TEST(avl_value_test, copy_is_independent) {
-    avl_tree<int, int_compare> original(int_compare{true});
+    avl_set<int, int_compare> original(int_compare{true});
     for (int value : {2, 1, 3})
         original.insert(value);
 
-    avl_tree<int, int_compare> copy(original);
+    avl_set<int, int_compare> copy(original);
     original.erase(1);
     copy.insert(4);
 
@@ -133,8 +133,8 @@ TEST(avl_value_test, copy_is_independent) {
 }
 
 TEST(avl_value_test, assignment_copies_comparator) {
-    avl_tree<int, int_compare> source(int_compare{true});
-    avl_tree<int, int_compare> target(int_compare{false});
+    avl_set<int, int_compare> source(int_compare{true});
+    avl_set<int, int_compare> target(int_compare{false});
     for (int value : {2, 1, 3})
         source.insert(value);
     target.insert(99);
@@ -150,14 +150,14 @@ TEST(avl_value_test, assignment_copies_comparator) {
 }
 
 TEST(avl_value_test, move_preserves_nodes_and_empties_source) {
-    avl_tree<int, int_compare> source(int_compare{true});
+    avl_set<int, int_compare> source(int_compare{true});
     for (int value : {2, 1, 3})
         source.insert(value);
     auto found = source.find(2);
     ASSERT_TRUE(found);
-    const int* address = &found->get();
+    const std::monostate* address = &found->get();
 
-    avl_tree<int, int_compare> moved(std::move(source));
+    avl_set<int, int_compare> moved(std::move(source));
 
     EXPECT_TRUE(source.empty());
     EXPECT_EQ(source.size(), 0u);
@@ -171,9 +171,9 @@ TEST(avl_value_test, move_preserves_nodes_and_empties_source) {
 }
 
 TEST(avl_value_test, empty_copy_and_move) {
-    avl_tree<int> source;
-    avl_tree<int> copy(source);
-    avl_tree<int> moved(std::move(source));
+    avl_set<int> source;
+    avl_set<int> copy(source);
+    avl_set<int> moved(std::move(source));
 
     EXPECT_TRUE(copy.empty());
     EXPECT_TRUE(moved.empty());
@@ -183,7 +183,7 @@ TEST(avl_value_test, empty_copy_and_move) {
 }
 
 TEST(avl_value_test, self_assignment) {
-    avl_tree<int> tree;
+    avl_set<int> tree;
     for (int value : {2, 1, 3})
         tree.insert(value);
 
@@ -193,21 +193,21 @@ TEST(avl_value_test, self_assignment) {
 
     std::vector<int> values;
     tree.traverse(traversal_order::left_root_right,
-        [&](const int& value) { values.push_back(value); });
+        [&](const int& value, const auto&) { values.push_back(value); });
     EXPECT_EQ(values, (std::vector<int>{1, 2, 3}));
     EXPECT_EQ(tree.size(), 3u);
     avl_tree_test_access::check(tree);
 }
 
 TEST(avl_value_test, move_assignment_preserves_nodes) {
-    avl_tree<int, int_compare> source(int_compare{true});
-    avl_tree<int, int_compare> target(int_compare{false});
+    avl_set<int, int_compare> source(int_compare{true});
+    avl_set<int, int_compare> target(int_compare{false});
     for (int value : {2, 1, 3})
         source.insert(value);
     target.insert(99);
     auto found = source.find(2);
     ASSERT_TRUE(found);
-    const int* address = &found->get();
+    const std::monostate* address = &found->get();
 
     target = std::move(source);
 
@@ -220,14 +220,13 @@ TEST(avl_value_test, move_assignment_preserves_nodes) {
 }
 
 TEST(avl_value_test, swap_keeps_comparator_with_nodes) {
-    avl_tree<int, int_compare> left(int_compare{false});
-    avl_tree<int, int_compare> right(int_compare{true});
+    avl_set<int, int_compare> left(int_compare{false});
+    avl_set<int, int_compare> right(int_compare{true});
     for (int value : {1, 2, 3})
         left.insert(value);
     for (int value : {4, 5})
         right.insert(value);
 
-    using std::swap;
     swap(left, right);
 
     EXPECT_EQ(left.size(), 2u);
@@ -237,11 +236,11 @@ TEST(avl_value_test, swap_keeps_comparator_with_nodes) {
 }
 
 TEST(avl_value_test, move_tree_without_moving_elements) {
-    avl_tree<copy_only, key_compare> source;
+    avl_set<copy_only, key_compare> source;
     const copy_only value(7);
     source.insert(value);
 
-    avl_tree<copy_only, key_compare> moved(std::move(source));
+    avl_set<copy_only, key_compare> moved(std::move(source));
 
     EXPECT_TRUE(source.empty());
     EXPECT_TRUE(moved.contains(value));
@@ -249,17 +248,17 @@ TEST(avl_value_test, move_tree_without_moving_elements) {
 }
 
 TEST(avl_value_test, comparator_without_default_constructor) {
-    avl_tree<int, configured_compare> configured(configured_compare{true});
+    avl_set<int, configured_compare> configured(configured_compare{true});
     for (int value : {1, 2, 3})
         configured.insert(value);
     avl_tree_test_access::check(configured);
 }
 
 TEST(avl_value_test, move_only_comparator) {
-    avl_tree<int, move_only_compare> source;
+    avl_set<int, move_only_compare> source;
     source.insert(7);
-    avl_tree<int, move_only_compare> moved(std::move(source));
-    avl_tree<int, move_only_compare> target;
+    avl_set<int, move_only_compare> moved(std::move(source));
+    avl_set<int, move_only_compare> target;
     target = std::move(moved);
 
     EXPECT_TRUE(source.empty());
@@ -268,18 +267,18 @@ TEST(avl_value_test, move_only_comparator) {
 }
 
 TEST(avl_value_test, strings) {
-    avl_tree<std::string> words;
+    avl_set<std::string> words;
     for (const char* word : {"pear", "apple", "plum"})
         words.insert(word);
     std::vector<std::string> values;
     words.traverse(traversal_order::left_root_right,
-        [&](const std::string& word) { values.push_back(word); });
+        [&](const std::string& word, const auto&) { values.push_back(word); });
     EXPECT_EQ(values, (std::vector<std::string>{"apple", "pear", "plum"}));
     avl_tree_test_access::check(words);
 }
 
 TEST(avl_value_test, real_numbers) {
-    avl_tree<double> numbers;
+    avl_set<double> numbers;
     for (double value : {1.5, -2.5, 0.0})
         numbers.insert(value);
     EXPECT_TRUE(numbers.contains(-2.5));
@@ -297,7 +296,7 @@ struct const_compare {
 };
 
 TEST(avl_value_test, comparator_and_arguments_are_const) {
-    avl_tree<int, const_compare> tree;
+    avl_set<int, const_compare> tree;
     for (int value : {2, 1, 3})
         tree.insert(value);
 
@@ -307,23 +306,28 @@ TEST(avl_value_test, comparator_and_arguments_are_const) {
 }
 
 struct record {
-    int key;
     std::string name;
     std::vector<int> entries;
 };
 
 TEST(avl_value_test, compare_records_by_key) {
-    avl_tree<record, key_compare> tree;
-    tree.insert(record{2, "first", {10, 20}});
-    tree.insert(record{1, "left", {30}});
-    tree.insert(record{3, "right", {40}});
+    avl_map<int, record> tree;
+    tree.insert(2, record{"first", {10, 20}});
+    tree.insert(1, record{"left", {30}});
+    tree.insert(3, record{"right", {40}});
 
-    EXPECT_FALSE(tree.insert(record{2, "replacement", {99}}));
-    auto found = tree.find(record{2, "", {}});
+    EXPECT_FALSE(tree.insert(2, record{"replacement", {99}}));
+    auto found = tree.find(2);
     ASSERT_TRUE(found);
     EXPECT_EQ(found->get().name, "first");
     EXPECT_EQ(found->get().entries, (std::vector<int>{10, 20}));
-    EXPECT_TRUE(tree.erase(record{2, "", {}}));
+    found->get().name = "updated";
+    const auto& view = tree;
+    auto updated = view.find(2);
+    ASSERT_TRUE(updated);
+    static_assert(std::is_same_v<decltype(updated->get()), const record&>);
+    EXPECT_EQ(updated->get().name, "updated");
+    EXPECT_TRUE(tree.erase(2));
     avl_tree_test_access::check(tree);
 }
 
@@ -335,7 +339,7 @@ struct pointer_compare {
 };
 
 TEST(avl_value_test, move_only_elements) {
-    avl_tree<std::unique_ptr<int>, pointer_compare> tree;
+    avl_set<std::unique_ptr<int>, pointer_compare> tree;
     auto value = std::make_unique<int>(2);
     tree.insert(std::move(value));
     tree.insert(std::make_unique<int>(1));
@@ -348,7 +352,6 @@ TEST(avl_value_test, move_only_elements) {
     EXPECT_EQ(*duplicate, 2);
     auto found = tree.find(std::make_unique<int>(2));
     ASSERT_TRUE(found);
-    EXPECT_EQ(*found->get(), 2);
     EXPECT_TRUE(tree.erase(std::make_unique<int>(2)));
     avl_tree_test_access::check(tree);
 }
@@ -373,7 +376,7 @@ struct checked_value {
 };
 
 TEST(avl_value_test, insertion_copy_failure_keeps_tree) {
-    avl_tree<checked_value, key_compare> tree;
+    avl_set<checked_value, key_compare> tree;
     for (int value : {2, 1, 3})
         tree.insert(checked_value(value));
     const checked_value value(4);
@@ -390,8 +393,8 @@ TEST(avl_value_test, insertion_copy_failure_keeps_tree) {
 }
 
 TEST(avl_value_test, failed_copy_assignment_keeps_both_trees) {
-    avl_tree<checked_value, key_compare> source;
-    avl_tree<checked_value, key_compare> target;
+    avl_set<checked_value, key_compare> source;
+    avl_set<checked_value, key_compare> target;
     for (int value : {2, 1, 3})
         source.insert(checked_value(value));
     target.insert(checked_value(99));
@@ -415,7 +418,7 @@ TEST(avl_value_test, failed_copy_assignment_keeps_both_trees) {
 TEST(avl_value_test, destruction_and_erasure_release_values) {
     EXPECT_EQ(checked_value::alive, 0);
     {
-        avl_tree<checked_value, key_compare> tree;
+        avl_set<checked_value, key_compare> tree;
         for (int value : {2, 1, 3})
             tree.insert(checked_value(value));
         EXPECT_EQ(checked_value::alive, 3);
@@ -437,7 +440,7 @@ struct controlled_compare {
 
 TEST(avl_value_test, comparison_failure_keeps_tree) {
     auto remaining = std::make_shared<int>(-1);
-    avl_tree<int, controlled_compare> tree(controlled_compare{remaining});
+    avl_set<int, controlled_compare> tree(controlled_compare{remaining});
     for (int value : {4, 2, 6, 1, 3, 5, 7})
         tree.insert(value);
 
@@ -464,7 +467,7 @@ TEST(avl_value_test, comparison_failure_keeps_tree) {
 
             std::vector<int> values;
             tree.traverse(traversal_order::left_root_right,
-                [&](const int& value) { values.push_back(value); });
+                [&](const int& value, const auto&) { values.push_back(value); });
             EXPECT_EQ(values, (std::vector<int>{1, 2, 3, 4, 5, 6, 7}));
             EXPECT_EQ(tree.size(), 7u);
             avl_tree_test_access::check(tree);

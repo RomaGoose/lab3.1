@@ -7,7 +7,7 @@
 #include <random>
 #include <stdexcept>
 
-inline avl_tree<int> generate_tree(
+inline avl_set<int> generate_tree(
     std::size_t count, int minimum, int maximum, std::uint32_t seed
 ) {
     if (minimum > maximum)
@@ -21,7 +21,7 @@ inline avl_tree<int> generate_tree(
 
     std::mt19937 engine(seed);
     std::uniform_int_distribution<int> distribution(minimum, maximum);
-    avl_tree<int> tree;
+    avl_set<int> tree;
     while (tree.size() < count)
         tree.insert(distribution(engine));
     return tree;

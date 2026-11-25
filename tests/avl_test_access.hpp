@@ -14,7 +14,7 @@ struct avl_tree_test_access {
         if (!current) return 0;
 
         int left_height = check_node(current->left.get(), values);
-        values.push_back(&current->value);
+        values.push_back(&current->key);
         int right_height = check_node(current->right.get(), values);
         int height = 1 + std::max(left_height, right_height);
 
@@ -23,8 +23,8 @@ struct avl_tree_test_access {
         return height;
     }
 
-    template<class T, class Compare>
-    static void check(const avl_tree<T, Compare>& tree) {
+    template<class T, class Value, class Compare>
+    static void check(const avl_tree<T, Value, Compare>& tree) {
         std::vector<const T*> values;
         check_node(tree.root.get(), values);
         EXPECT_EQ(values.size(), tree.size());
@@ -33,7 +33,7 @@ struct avl_tree_test_access {
     }
 
     static int root_value(const avl_tree<int>& tree) {
-        return tree.root->value;
+        return tree.root->key;
     }
 };
 

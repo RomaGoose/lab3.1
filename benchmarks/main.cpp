@@ -50,7 +50,7 @@ void run_benchmarks(std::ostream& output) {
             });
 
             for (int repeat = 1; repeat <= repeats; ++repeat) {
-                avl_tree<int> tree;
+                avl_set<int> tree;
                 auto insertion = measure([&] {
                     std::size_t checksum = 0;
                     for (int value : values)
