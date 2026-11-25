@@ -38,6 +38,9 @@ if(BUILD_CONSOLE)
 
     add_executable(avl_console
       main.cpp
+      console/app.cpp
+      console/actions.cpp
+      console/panels.cpp
     )
     target_include_directories(avl_console PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/console/include")
     target_link_libraries(avl_console PRIVATE avl_tree ftxui::ftxui)

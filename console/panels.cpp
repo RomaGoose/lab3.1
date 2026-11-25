@@ -1,0 +1,195 @@
+#include "app.hpp"
+#include "print_tree.hpp"
+
+#include <ftxui/component/component.hpp>
+#include <ftxui/component/component_options.hpp>
+#include <ftxui/component/event.hpp>
+#include <ftxui/dom/elements.hpp>
+
+#include <algorithm>
+#include <array>
+#include <sstream>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using namespace ftxui;
+
+namespace {
+
+const std::vector<std::string> modes = {"Числа", "Записи"};
+const std::vector<std::string> orders = {"КЛП", "КПЛ", "ЛПК", "ЛКП", "ПЛК", "ПКЛ"};
+constexpr std::array order_values = {
+    traversal_order::root_left_right, traversal_order::root_right_left,
+    traversal_order::left_right_root, traversal_order::left_root_right,
+    traversal_order::right_left_root, traversal_order::right_root_left
+};
+
+Component generation_fields(console_state& state) {
+    auto submit = [&state] { state.generate_values(); };
+    InputOption options;
+    options.multiline = false;
+    options.on_enter = submit;
+
+    auto count = Input(&state.count_text, "10", options);
+    auto minimum = Input(&state.minimum_text, "0", options);
+    auto maximum = Input(&state.maximum_text, "99", options);
+    auto seed = Input(&state.seed_text, "42", options);
+    auto generate = Button("Новое дерево", submit, ButtonOption::Ascii());
+
+    auto fields = Container::Vertical({count, minimum, maximum, seed, generate});
+    fields = Renderer(fields, [=] {
+        return vbox({
+            separator(),
+            text("Генерация чисел") | bold,
+            text("Количество"), count->Render() | border,
+            text("От (включительно)"), minimum->Render() | border,
+            text("До (включительно)"), maximum->Render() | border,
+            text("Seed"), seed->Render() | border,
+            text("Заменит текущее дерево") | dim,
+            generate->Render()
+        });
+    });
+    return Maybe(fields, [&state] { return state.selected_mode == 0; });
+}
+
+template<class Tree>
+Element render_tree(const Tree& tree, traversal_order order) {
+    auto formatter = [](std::ostream& stream, int key, const auto& value) {
+        stream << key;
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, std::string>)
+            stream << ": " << value;
+    };
+
+    std::ostringstream output;
+    print_tree(tree, output, formatter);
+    std::istringstream rows(output.str());
+    Elements lines;
+    for (std::string line; std::getline(rows, line);)
+        lines.push_back(text(line));
+
+    std::ostringstream traversal;
+    bool first = true;
+    tree.traverse(order, [&](int key, const auto& value) {
+        if (!first) traversal << ' ';
+        formatter(traversal, key, value);
+        first = false;
+    });
+
+    std::string result = tree.empty() ? "(пусто)" : traversal.str();
+    return vbox({
+        text("Дерево") | bold,
+        separator(),
+        vbox(lines) | frame | flex,
+        separator(),
+        text("Размер: " + std::to_string(tree.size())),
+        paragraph("Результат обхода: " + result)
+    }) | flex | border;
+}
+
+}
+
+Component console_app::controls_panel(std::function<void()> on_exit) {
+    auto mode_options = MenuOption::Toggle();
+    mode_options.on_change = [this] {
+        state.message = "Готово";
+        state.input_error = false;
+    };
+    auto mode = Menu(&modes, &state.selected_mode, mode_options);
+
+    auto insert_value = [this] { state.insert_value(); };
+    InputOption options;
+    options.multiline = false;
+    options.on_enter = insert_value;
+    auto input = Input(&state.number, "Например: 7", options);
+    auto name_input = Input(&state.name, "Иван Иванов", options);
+    auto name_field = Renderer(name_input, [name_input] {
+        return vbox({text("Имя"), name_input->Render() | border});
+    });
+    name_field = Maybe(name_field, [this] { return state.selected_mode == 1; });
+
+    auto insert = Button("Вставить", insert_value, ButtonOption::Ascii());
+    auto find = Button("Найти", [this] { state.find_value(); }, ButtonOption::Ascii());
+    auto erase = Button("Удалить", [this] { state.erase_value(); }, ButtonOption::Ascii());
+    auto order = Dropdown(&orders, &state.selected_order);
+    auto generation = generation_fields(state);
+    auto exit = Button("Выход", std::move(on_exit));
+
+    mode |= CatchEvent([input, exit](Event event) {
+        if (event == Event::Tab) {
+            input->TakeFocus();
+            return true;
+        }
+        if (event == Event::TabReverse) {
+            exit->TakeFocus();
+            return true;
+        }
+        return false;
+    });
+
+    auto controls = Container::Vertical({
+        mode, input, name_field, insert, find, erase, order, generation, exit
+    });
+    return Renderer(controls, [=, this] {
+        fields_content = vbox({
+            text("Режим"),
+            mode->Render(),
+            separator(),
+            text(state.selected_mode == 0 ? "Число" : "ID"),
+            input->Render() | border,
+            name_field->Render(),
+            text("Enter — вставить") | dim,
+            insert->Render(),
+            find->Render(),
+            erase->Render(),
+            separator(),
+            text("Порядок обхода"),
+            order->Render(),
+            generation->Render()
+        });
+        auto fields = fields_content;
+        if (scroll_position)
+            fields = fields | focusPosition(0, *scroll_position);
+        fields = fields | vscroll_indicator | yframe | flex | reflect(fields_box);
+
+        return vbox({
+            text("Управление") | bold,
+            separator(),
+            fields,
+            separator(),
+            exit->Render()
+        }) | size(WIDTH, EQUAL, 28) | border;
+    });
+}
+
+Element console_app::tree_panel() const {
+    auto order = order_values[state.selected_order];
+    if (state.selected_mode == 0) return render_tree(state.numbers, order);
+    return render_tree(state.records, order);
+}
+
+bool console_app::scroll_fields(Event& event) {
+    if (!event.is_mouse()) {
+        scroll_position.reset();
+        return false;
+    }
+
+    const auto& mouse = event.mouse();
+    if (mouse.button != Mouse::WheelUp && mouse.button != Mouse::WheelDown) {
+        if (mouse.motion == Mouse::Pressed) scroll_position.reset();
+        return false;
+    }
+    if (!fields_content || !fields_box.Contain(mouse.x, mouse.y)) return false;
+
+    auto requirement = fields_content->requirement();
+    int height = fields_box.y_max - fields_box.y_min;
+    int maximum = std::max(0, requirement.min_y - height - 1);
+    int center = scroll_position.value_or(
+        (requirement.focused.box.y_min + requirement.focused.box.y_max) / 2
+    );
+    int offset = std::clamp(center - height / 2, 0, maximum);
+    int step = mouse.button == Mouse::WheelDown ? 3 : -3;
+    scroll_position = std::clamp(offset + step, 0, maximum) + height / 2;
+    return true;
+}
