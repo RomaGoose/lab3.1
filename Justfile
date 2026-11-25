@@ -1,3 +1,7 @@
+[private]
+default:
+    @just --list
+
 alias bd := build-debug
 alias br := build-release
 alias bs := build-sanitized
