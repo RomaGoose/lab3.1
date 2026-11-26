@@ -17,8 +17,8 @@ int console_app::run() {
     auto screen = Renderer(panels, [this, panels] {
         return vbox({
             text("AVL-дерево") | bold | center,
-            panels->Render() | flex,
             paragraph(state.message) | color(state.input_error ? Color::Red : Color::Green),
+            panels->Render() | flex,
             text("Tab — переход · Enter — действие · Esc / Ctrl+D — выход") | dim
         });
     });

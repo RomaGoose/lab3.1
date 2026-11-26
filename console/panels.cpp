@@ -7,7 +7,6 @@
 #include <ftxui/dom/elements.hpp>
 
 #include <algorithm>
-#include <array>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -20,23 +19,19 @@ namespace {
 
 const std::vector<std::string> modes = {"Числа", "Записи"};
 const std::vector<std::string> orders = {"КЛП", "КПЛ", "ЛПК", "ЛКП", "ПЛК", "ПКЛ"};
-constexpr std::array order_values = {
-    traversal_order::root_left_right, traversal_order::root_right_left,
-    traversal_order::left_right_root, traversal_order::left_root_right,
-    traversal_order::right_left_root, traversal_order::right_root_left
-};
 
-Component generation_fields(console_state& state) {
+Component generation_fields(console_state& state, Component previous, Component next) {
+
     auto submit = [&state] { state.generate_values(); };
     InputOption options;
     options.multiline = false;
     options.on_enter = submit;
 
     auto count = Input(&state.count_text, "10", options);
-    auto minimum = Input(&state.minimum_text, "0", options);
+    auto minimum = Input(&state.minimum_text, "-99", options);
     auto maximum = Input(&state.maximum_text, "99", options);
     auto seed = Input(&state.seed_text, "42", options);
-    auto generate = Button("Новое дерево", submit, ButtonOption::Ascii());
+    auto generate = Button("Сгенерировать", submit, ButtonOption::Ascii());
 
     auto fields = Container::Vertical({count, minimum, maximum, seed, generate});
     fields = Renderer(fields, [=] {
@@ -51,6 +46,19 @@ Component generation_fields(console_state& state) {
             generate->Render()
         });
     });
+    fields |= CatchEvent([count, generate, previous, next](Event event) {
+        if (event == Event::Tab && generate->Focused()) {
+            next->TakeFocus();
+            return true;
+        }
+        if (event == Event::TabReverse && count->Focused()) {
+            previous->TakeFocus();
+            return true;
+        }
+
+        return false;
+    });
+
     return Maybe(fields, [&state] { return state.selected_mode == 0; });
 }
 
@@ -155,7 +163,26 @@ Component console_app::controls_panel(Component mode, Component exit) {
     auto find = Button("Найти", [this] { state.find_value(); }, ButtonOption::Ascii());
     auto erase = Button("Удалить", [this] { state.erase_value(); }, ButtonOption::Ascii());
     auto order = Dropdown(&orders, &state.selected_order);
-    auto generation = generation_fields(state);
+
+    auto map_tree = [this] { state.map_tree(); };
+    auto show_numbers = [this] { return state.selected_mode == 0; };
+    auto map_absolute = Maybe(Button("Map |x|", map_tree, ButtonOption::Ascii()), show_numbers);
+    auto map_increment = Maybe(
+        Button("Map +1", [this] { state.increment_keys(); }, ButtonOption::Ascii()),
+        show_numbers
+    );
+    auto map_names = Maybe(
+        Button("Map: добавить !", map_tree, ButtonOption::Ascii()),
+        [this] { return state.selected_mode == 1; }
+    );
+    auto filter_tree = [this] { state.filter_tree(); };
+    InputOption filter_options;
+    filter_options.multiline = false;
+    filter_options.on_enter = filter_tree;
+    auto threshold = Input(&state.threshold, "0", filter_options);
+    auto filter = Button("Filter", filter_tree, ButtonOption::Ascii());
+    auto reduce = Button("Reduce", [this] { state.reduce_tree(); }, ButtonOption::Ascii());
+    auto generation = generation_fields(state, order, map_absolute);
 
     mode |= CatchEvent([input](Event event) {
         if (event != Event::Tab) return false;
@@ -165,9 +192,13 @@ Component console_app::controls_panel(Component mode, Component exit) {
     });
 
     auto controls = Container::Vertical({
-        mode, input, name_field, insert, find, erase, order, generation, exit
+        mode, input, name_field, insert, find, erase, order, generation,
+        map_absolute, map_increment, map_names, filter, threshold, reduce, exit
     });
     return Renderer(controls, [=, this] {
+        auto maps = state.selected_mode == 0
+            ? hbox({map_absolute->Render(), map_increment->Render()}) : map_names->Render();
+
         fields_content = vbox({
             text("Режим"),
             mode->Render(),
@@ -182,7 +213,15 @@ Component console_app::controls_panel(Component mode, Component exit) {
             separator(),
             text("Порядок обхода"),
             order->Render(),
-            generation->Render()
+            generation->Render(),
+            separator(),
+            text("Операции над деревом") | bold,
+            maps,
+            filter->Render(),
+            text(state.selected_mode == 0 ? "Минимальный ключ" : "Минимальная длина имени"),
+            threshold->Render() | border,
+            reduce->Render(),
+            text(state.selected_mode == 0 ? "Сумма ключей" : "Сумма длин имён") | dim
         });
         auto fields = fields_content;
         if (scroll_position)
@@ -204,7 +243,7 @@ Component console_app::tree_panel(Component picker, Component erase) {
     auto panel = Container::Vertical({picker, erase});
 
     return Renderer(panel, [this, picker, erase] {
-        auto order = order_values[state.selected_order];
+        auto order = state.selected_traversal_order();
         auto tree = state.selected_mode == 0
             ? render_tree(state.numbers.current(), order)
             : render_tree(state.records.current(), order);

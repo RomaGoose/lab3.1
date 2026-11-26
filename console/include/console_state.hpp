@@ -14,8 +14,9 @@ struct console_state {
 
     std::string number;
     std::string name;
+    std::string threshold;
     std::string count_text = "10";
-    std::string minimum_text = "0";
+    std::string minimum_text = "-99";
     std::string maximum_text = "99";
     std::string seed_text = "42";
 
@@ -27,6 +28,12 @@ struct console_state {
     void erase_value();
     void erase_tree();
     void generate_values();
+
+    void map_tree();
+    void increment_keys();
+    void filter_tree();
+    void reduce_tree();
+    traversal_order selected_traversal_order() const;
 
     private:
         std::optional<int> read_value();
