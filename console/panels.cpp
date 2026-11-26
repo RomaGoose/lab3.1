@@ -78,25 +78,67 @@ Element render_tree(const Tree& tree, traversal_order order) {
     });
 
     std::string result = tree.empty() ? "(пусто)" : traversal.str();
+
     return vbox({
-        text("Дерево") | bold,
-        separator(),
         vbox(lines) | frame | flex,
         separator(),
         text("Размер: " + std::to_string(tree.size())),
         paragraph("Результат обхода: " + result)
-    }) | flex | border;
+    }) | flex;
 }
 
 }
 
-Component console_app::controls_panel(std::function<void()> on_exit) {
+Component console_app::make_panels(std::function<void()> on_exit) {
+
     auto mode_options = MenuOption::Toggle();
     mode_options.on_change = [this] {
         state.message = "Готово";
         state.input_error = false;
     };
     auto mode = Menu(&modes, &state.selected_mode, mode_options);
+    auto exit = Button("Выход", std::move(on_exit));
+    auto picker = Container::Tab({
+        Dropdown(&state.numbers.labels, &state.numbers.selected),
+        Dropdown(&state.records.labels, &state.records.selected)
+    }, &state.selected_mode);
+    auto erase = Button("Удалить дерево", [this] { state.erase_tree(); }, ButtonOption::Ascii());
+
+    auto controls = controls_panel(mode, exit);
+    auto trees = tree_panel(picker, erase);
+    auto panels = Container::Vertical({controls, trees});
+    panels = Renderer(panels, [controls, trees] {
+        return hbox({controls->Render(), trees->Render()});
+    });
+    panels |= CatchEvent([mode, exit, picker, erase](Event event) {
+        if (event == Event::Tab) {
+            if (exit->Focused())
+                picker->TakeFocus();
+            else if (picker->Focused())
+                erase->TakeFocus();
+            else if (erase->Focused())
+                mode->TakeFocus();
+            else
+                return false;
+            return true;
+        }
+        if (event == Event::TabReverse) {
+            if (mode->Focused())
+                erase->TakeFocus();
+            else if (picker->Focused())
+                exit->TakeFocus();
+            else
+                return false;
+            return true;
+        }
+
+        return false;
+    });
+
+    return panels;
+}
+
+Component console_app::controls_panel(Component mode, Component exit) {
 
     auto insert_value = [this] { state.insert_value(); };
     InputOption options;
@@ -114,18 +156,12 @@ Component console_app::controls_panel(std::function<void()> on_exit) {
     auto erase = Button("Удалить", [this] { state.erase_value(); }, ButtonOption::Ascii());
     auto order = Dropdown(&orders, &state.selected_order);
     auto generation = generation_fields(state);
-    auto exit = Button("Выход", std::move(on_exit));
 
-    mode |= CatchEvent([input, exit](Event event) {
-        if (event == Event::Tab) {
-            input->TakeFocus();
-            return true;
-        }
-        if (event == Event::TabReverse) {
-            exit->TakeFocus();
-            return true;
-        }
-        return false;
+    mode |= CatchEvent([input](Event event) {
+        if (event != Event::Tab) return false;
+
+        input->TakeFocus();
+        return true;
     });
 
     auto controls = Container::Vertical({
@@ -163,10 +199,23 @@ Component console_app::controls_panel(std::function<void()> on_exit) {
     });
 }
 
-Element console_app::tree_panel() const {
-    auto order = order_values[state.selected_order];
-    if (state.selected_mode == 0) return render_tree(state.numbers, order);
-    return render_tree(state.records, order);
+Component console_app::tree_panel(Component picker, Component erase) {
+
+    auto panel = Container::Vertical({picker, erase});
+
+    return Renderer(panel, [this, picker, erase] {
+        auto order = order_values[state.selected_order];
+        auto tree = state.selected_mode == 0
+            ? render_tree(state.numbers.current(), order)
+            : render_tree(state.records.current(), order);
+
+        return vbox({
+            text("Деревья") | bold,
+            hbox({picker->Render() | flex, erase->Render() | center}),
+            separator(),
+            tree
+        }) | flex | border;
+    });
 }
 
 bool console_app::scroll_fields(Event& event) {

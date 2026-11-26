@@ -13,11 +13,11 @@ int console_app::run() {
     if (!isatty(STDIN_FILENO)) return 0;
 
     auto terminal = App::Fullscreen();
-    auto controls = controls_panel(terminal.ExitLoopClosure());
-    auto screen = Renderer(controls, [this, controls] {
+    auto panels = make_panels(terminal.ExitLoopClosure());
+    auto screen = Renderer(panels, [this, panels] {
         return vbox({
             text("AVL-дерево") | bold | center,
-            hbox({controls->Render(), tree_panel()}) | flex,
+            panels->Render() | flex,
             paragraph(state.message) | color(state.input_error ? Color::Red : Color::Green),
             text("Tab — переход · Enter — действие · Esc / Ctrl+D — выход") | dim
         });

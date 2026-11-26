@@ -1,13 +1,14 @@
 #pragma once
 
 #include "avl_tree.hpp"
+#include "tree_list.hpp"
 
 #include <optional>
 #include <string>
 
 struct console_state {
-    avl_set<int> numbers;
-    avl_map<int, std::string> records;
+    tree_list<avl_set<int>> numbers;
+    tree_list<avl_map<int, std::string>> records;
     int selected_mode = 0;
     int selected_order = 3;
 
@@ -24,6 +25,7 @@ struct console_state {
     void insert_value();
     void find_value();
     void erase_value();
+    void erase_tree();
     void generate_values();
 
     private:

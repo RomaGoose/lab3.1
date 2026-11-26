@@ -40,7 +40,7 @@ void console_state::insert_value() {
     }
 
     bool inserted = selected_mode == 0
-        ? numbers.insert(*value) : records.insert(*value, name);
+        ? numbers.current().insert(*value) : records.current().insert(*value, name);
     message = (inserted ? "Добавлено: " : "Уже есть: ") + std::to_string(*value);
 }
 
@@ -48,12 +48,12 @@ void console_state::find_value() {
     auto value = read_value();
     if (!value) return;
     if (selected_mode == 0) {
-        message = (numbers.contains(*value) ? "Найдено: " : "Не найдено: ") +
+        message = (numbers.current().contains(*value) ? "Найдено: " : "Не найдено: ") +
             std::to_string(*value);
         return;
     }
 
-    auto found = records.find(*value);
+    auto found = records.current().find(*value);
     message = found
         ? "Найдено: " + std::to_string(*value) + ": " + found->get()
         : "Не найдено: " + std::to_string(*value);
@@ -62,8 +62,20 @@ void console_state::find_value() {
 void console_state::erase_value() {
     auto value = read_value();
     if (!value) return;
-    bool erased = selected_mode == 0 ? numbers.erase(*value) : records.erase(*value);
+    bool erased = selected_mode == 0
+        ? numbers.current().erase(*value) : records.current().erase(*value);
     message = (erased ? "Удалено: " : "Не найдено: ") + std::to_string(*value);
+}
+
+void console_state::erase_tree() {
+
+    if (selected_mode == 0)
+        numbers.erase_selected();
+    else
+        records.erase_selected();
+
+    input_error = false;
+    message = "Дерево удалено.";
 }
 
 void console_state::generate_values() {
@@ -86,13 +98,13 @@ void console_state::generate_values() {
     }
 
     try {
-        numbers = generate_tree(*count, *minimum, *maximum, *seed);
+        numbers.current() = generate_tree(*count, *minimum, *maximum, *seed);
     } catch (const std::invalid_argument& error) {
         message = error.what();
         return;
     }
     input_error = false;
-    message = "Создано новое дерево: " + std::to_string(*count) +
+    message = "Числовое дерево обновлено: " + std::to_string(*count) +
         ", seed: " + std::to_string(*seed);
 }
 

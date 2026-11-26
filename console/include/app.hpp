@@ -19,7 +19,8 @@ class console_app {
         int run();
 
     private:
-        ftxui::Component controls_panel(std::function<void()> on_exit);
-        ftxui::Element tree_panel() const;
+        ftxui::Component make_panels(std::function<void()> on_exit);
+        ftxui::Component controls_panel(ftxui::Component mode, ftxui::Component exit);
+        ftxui::Component tree_panel(ftxui::Component picker, ftxui::Component erase);
         bool scroll_fields(ftxui::Event& event);
 };
