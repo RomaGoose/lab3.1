@@ -40,6 +40,7 @@ if(BUILD_CONSOLE)
       main.cpp
       console/app.cpp
       console/actions.cpp
+      console/controls.cpp
       console/panels.cpp
     )
     target_include_directories(avl_console PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/console/include")
