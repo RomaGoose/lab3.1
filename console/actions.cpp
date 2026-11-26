@@ -7,8 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <limits>
-#include <stdexcept>
+#include <random>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -100,6 +101,7 @@ void console_state::erase_tree() {
 }
 
 void console_state::generate_values() {
+
     auto count = parse_number(count_text);
     auto minimum = parse_number(minimum_text);
     auto maximum = parse_number(maximum_text);
@@ -119,11 +121,21 @@ void console_state::generate_values() {
     }
 
     try {
-        numbers.current() = generate_tree(*count, *minimum, *maximum, *seed);
-    } catch (const std::invalid_argument& error) {
+        auto tree = generate_tree(*count, *minimum, *maximum, *seed);
+
+        std::random_device random;
+        std::uniform_int_distribution<int> seeds(0, std::numeric_limits<int>::max() - 1);
+        int next_seed = seeds(random);
+        if (next_seed >= *seed) ++next_seed;
+
+        auto next_seed_text = std::to_string(next_seed);
+        numbers.current() = std::move(tree);
+        seed_text = std::move(next_seed_text);
+    } catch (const std::exception& error) {
         message = error.what();
         return;
     }
+
     input_error = false;
     message = "Числовое дерево обновлено: " + std::to_string(*count) +
         ", seed: " + std::to_string(*seed);
