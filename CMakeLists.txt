@@ -56,6 +56,7 @@ if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
 
     add_executable(avl_tests 
+      tests/avl_algorithms_test.cpp
       tests/avl_tree_test.cpp
       tests/avl_value_test.cpp
       tests/avl_traversal_test.cpp

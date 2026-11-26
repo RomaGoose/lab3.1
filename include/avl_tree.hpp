@@ -1,6 +1,9 @@
 #pragma once
 
+#include "avl_concepts.hpp"
+
 #include <algorithm>
+#include <array>
 #include <concepts>
 #include <cstddef>
 #include <functional>
@@ -23,9 +26,6 @@ enum class traversal_order {
     right_root_left
 };
 
-template<class Compare, class T>
-concept avl_compare = std::strict_weak_order<const Compare&, const T&, const T&>;
-
 template<class Key, class Value = std::monostate, avl_compare<Key> Compare = std::less<Key>>
 class avl_tree {
     private:
@@ -40,6 +40,24 @@ class avl_tree {
             node(K&& key, V&& value);
         };
 
+        static constexpr bool keys_only = avl_detail::keys_only<Value>;
+        static constexpr bool copyable_tree = avl_detail::copy_from_const<Key, Value, Compare>;
+        using element_type = std::conditional_t<keys_only, Key, Value>;
+
+        struct traversal_layout {
+            int root_position;
+            bool reverse;
+        };
+
+        static constexpr std::array<traversal_layout, 6> traversal_layouts = {{
+            {0, false},
+            {0, true},
+            {2, false},
+            {1, false},
+            {2, true},
+            {1, true}
+        }};
+
         Compare compare{};
         std::unique_ptr<node> root;
         std::size_t size_ = 0;
@@ -53,10 +71,7 @@ class avl_tree {
         explicit avl_tree(Compare&& compare)
             requires std::constructible_from<Compare, Compare&&>;
             
-        avl_tree(const avl_tree& other)
-            requires std::constructible_from<Key, const Key&> &&
-                     std::constructible_from<Value, const Value&> &&
-                     std::constructible_from<Compare, const Compare&>;
+        avl_tree(const avl_tree& other) requires (copyable_tree);
                      
         avl_tree(avl_tree&& other)
             noexcept(std::is_nothrow_move_constructible_v<Compare>)
@@ -77,11 +92,9 @@ class avl_tree {
         bool contains(const Key& value) const;
 
         bool insert(const Key& key)
-            requires std::same_as<Value, std::monostate> &&
-                     std::constructible_from<Key, const Key&>;
+            requires keys_only && avl_detail::copy_from_const<Key>;
         bool insert(Key&& key)
-            requires std::same_as<Value, std::monostate> &&
-                     std::constructible_from<Key, Key&&>;
+            requires keys_only && std::constructible_from<Key, Key&&>;
 
         template<class V>
             requires std::constructible_from<Key, const Key&> &&
@@ -98,6 +111,32 @@ class avl_tree {
         template<class Visitor>
             requires std::invocable<Visitor&, const Key&, const Value&>
         void traverse(traversal_order order, Visitor&& visitor) const;
+
+        template<class Function>
+        auto map(
+            Function&& function, traversal_order order = traversal_order::left_root_right
+        ) const -> avl_tree
+            requires keys_only && avl_detail::copy_from_const<Compare> &&
+                     avl_detail::key_mapper<Function, Key>;
+
+        template<class Function>
+        auto map(
+            Function&& function, traversal_order order = traversal_order::left_root_right
+        ) const
+            requires (!keys_only) && avl_detail::copy_from_const<Key, Compare> &&
+                     avl_detail::value_mapper<Function, Value>;
+
+        template<class Predicate>
+        auto filter(
+            Predicate&& predicate, traversal_order order = traversal_order::left_root_right
+        ) const -> avl_tree
+            requires copyable_tree && avl_detail::tree_predicate<Predicate, Key, Value>;
+
+        template<class Accumulator, class Function>
+        Accumulator reduce(
+            Accumulator initial, Function&& function,
+            traversal_order order = traversal_order::left_root_right
+        ) const requires avl_detail::reducer<Function, Accumulator, element_type>;
 
     private:
         bool compare_values(const Key& left, const Key& right) const;
@@ -120,9 +159,16 @@ class avl_tree {
 
         static std::unique_ptr<node> clone(const node* current);
 
+        static constexpr traversal_layout layout_for(traversal_order order);
+
+        template<class MappedTree, class Function>
+        static auto map_values_node(
+            const node* current, Function& function, traversal_layout layout
+        ) -> std::unique_ptr<typename MappedTree::node>;
+
         template<class Visitor>
         static void traverse_node(
-            const node* current, Visitor& visitor, int root_position, bool reverse
+            const node* current, Visitor& visitor, traversal_layout layout
         );
 
         template<class K, class V, avl_compare<K> C, class Formatter>
@@ -130,6 +176,9 @@ class avl_tree {
         friend void print_tree(
             const avl_tree<K, V, C>& tree, std::ostream& stream, Formatter&& formatter
         );
+
+        template<class K, class V, avl_compare<K> C>
+        friend class avl_tree;
 
         friend struct avl_tree_test_access;
 };
@@ -157,9 +206,7 @@ avl_tree<Key, Value, Compare>::avl_tree(Compare&& compare)
 
 template<class Key, class Value, avl_compare<Key> Compare>
 avl_tree<Key, Value, Compare>::avl_tree(const avl_tree& other)
-    requires std::constructible_from<Key, const Key&> &&
-             std::constructible_from<Value, const Value&> &&
-             std::constructible_from<Compare, const Compare&>
+    requires (copyable_tree)
     : compare(other.compare), root(clone(other.root.get())), size_(other.size_) {}
 
 template<class Key, class Value, avl_compare<Key> Compare>
@@ -253,15 +300,13 @@ bool avl_tree<Key, Value, Compare>::contains(const Key& key) const {
 
 template<class Key, class Value, avl_compare<Key> Compare>
 bool avl_tree<Key, Value, Compare>::insert(const Key& key)
-    requires std::same_as<Value, std::monostate> &&
-             std::constructible_from<Key, const Key&> {
+    requires keys_only && avl_detail::copy_from_const<Key> {
     return insert(key, std::monostate{});
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
 bool avl_tree<Key, Value, Compare>::insert(Key&& key)
-    requires std::same_as<Value, std::monostate> &&
-             std::constructible_from<Key, Key&&> {
+    requires keys_only && std::constructible_from<Key, Key&&> {
     return insert(std::move(key), std::monostate{});
 }
 
@@ -408,44 +453,136 @@ template<class Key, class Value, avl_compare<Key> Compare>
 template<class Visitor>
     requires std::invocable<Visitor&, const Key&, const Value&>
 void avl_tree<Key, Value, Compare>::traverse(traversal_order order, Visitor&& visitor) const {
-    switch (order) {
-        case traversal_order::root_left_right:
-            traverse_node(root.get(), visitor, 0, false);
-            break;
-        case traversal_order::root_right_left:
-            traverse_node(root.get(), visitor, 0, true);
-            break;
-        case traversal_order::left_root_right:
-            traverse_node(root.get(), visitor, 1, false);
-            break;
-        case traversal_order::right_root_left:
-            traverse_node(root.get(), visitor, 1, true);
-            break;
-        case traversal_order::left_right_root:
-            traverse_node(root.get(), visitor, 2, false);
-            break;
-        case traversal_order::right_left_root:
-            traverse_node(root.get(), visitor, 2, true);
-            break;
-        default:
-            throw std::invalid_argument("invalid traversal order");
-    }
+
+    traverse_node(root.get(), visitor, layout_for(order));
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+constexpr auto avl_tree<Key, Value, Compare>::layout_for(traversal_order order)
+    -> traversal_layout {
+
+    auto index = static_cast<std::size_t>(order);
+    if (index >= traversal_layouts.size())
+        throw std::invalid_argument("invalid traversal order");
+
+    return traversal_layouts[index];
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
 template<class Visitor>
 void avl_tree<Key, Value, Compare>::traverse_node(
-    const node* current, Visitor& visitor, int root_position, bool reverse
+    const node* current, Visitor& visitor, traversal_layout layout
 ) {
     if (!current) return;
 
     const node* first = current->left.get();
     const node* second = current->right.get();
-    if (reverse) std::swap(first, second);
+    if (layout.reverse) std::swap(first, second);
 
-    if (root_position == 0) std::invoke(visitor, current->key, current->value);
-    traverse_node(first, visitor, root_position, reverse);
-    if (root_position == 1) std::invoke(visitor, current->key, current->value);
-    traverse_node(second, visitor, root_position, reverse);
-    if (root_position == 2) std::invoke(visitor, current->key, current->value);
+    if (layout.root_position == 0) std::invoke(visitor, current->key, current->value);
+    traverse_node(first, visitor, layout);
+    if (layout.root_position == 1) std::invoke(visitor, current->key, current->value);
+    traverse_node(second, visitor, layout);
+    if (layout.root_position == 2) std::invoke(visitor, current->key, current->value);
+}
+
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class Function>
+auto avl_tree<Key, Value, Compare>::map(
+    Function&& function, traversal_order order
+) const -> avl_tree
+    requires keys_only && avl_detail::copy_from_const<Compare> &&
+             avl_detail::key_mapper<Function, Key> {
+
+    avl_tree result(compare);
+
+    traverse(order, [&](const Key& key, const Value&) {
+        result.insert(std::invoke(function, key));
+    });
+
+    return result;
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class Function>
+auto avl_tree<Key, Value, Compare>::map(Function&& function, traversal_order order) const
+    requires (!keys_only) && avl_detail::copy_from_const<Key, Compare> &&
+             avl_detail::value_mapper<Function, Value> {
+
+    using mapped_value = avl_detail::mapped_value_t<Function, Value>;
+    using mapped_tree = avl_tree<Key, mapped_value, Compare>;
+
+    mapped_tree result(compare);
+    result.root = map_values_node<mapped_tree>(root.get(), function, layout_for(order));
+    result.size_ = size_;
+
+    return result;
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class MappedTree, class Function>
+auto avl_tree<Key, Value, Compare>::map_values_node(
+    const node* current, Function& function, traversal_layout layout
+) -> std::unique_ptr<typename MappedTree::node> {
+    if (!current) return nullptr;
+
+    using mapped_node = typename MappedTree::node;
+    std::unique_ptr<mapped_node> result;
+    auto map_current = [&] {
+        result = std::make_unique<mapped_node>(
+            current->key, std::invoke(function, current->value)
+        );
+    };
+
+    const node* first = layout.reverse ? current->right.get() : current->left.get();
+    const node* second = layout.reverse ? current->left.get() : current->right.get();
+    if (layout.root_position == 0) map_current();
+    auto first_child = map_values_node<MappedTree>(first, function, layout);
+    if (layout.root_position == 1) map_current();
+    auto second_child = map_values_node<MappedTree>(second, function, layout);
+    if (layout.root_position == 2) map_current();
+
+    result->height = current->height;
+    if (layout.reverse) std::swap(first_child, second_child);
+    result->left = std::move(first_child);
+    result->right = std::move(second_child);
+
+    return result;
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class Predicate>
+auto avl_tree<Key, Value, Compare>::filter(
+    Predicate&& predicate, traversal_order order
+) const -> avl_tree
+    requires copyable_tree && avl_detail::tree_predicate<Predicate, Key, Value> {
+
+    avl_tree result(compare);
+
+    traverse(order, [&](const Key& key, const Value& value) {
+        if constexpr (keys_only) {
+            if (std::invoke(predicate, key)) result.insert(key);
+        } else {
+            if (std::invoke(predicate, key, value)) result.insert(key, value);
+        }
+    });
+
+    return result;
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class Accumulator, class Function>
+Accumulator avl_tree<Key, Value, Compare>::reduce(
+    Accumulator initial, Function&& function, traversal_order order
+) const requires avl_detail::reducer<Function, Accumulator, element_type> {
+
+    traverse(order, [&](const Key& key, const Value& value) {
+        if constexpr (keys_only)
+            initial = std::invoke(function, std::move(initial), key);
+        else
+            initial = std::invoke(function, std::move(initial), value);
+    });
+
+    return initial;
 }
