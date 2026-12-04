@@ -122,6 +122,10 @@ class avl_tree {
             requires std::invocable<Visitor&, const Key&, const Value&>
         void traverse(traversal_order order, Visitor&& visitor) const;
 
+        template<class Visitor>
+            requires std::is_invocable_r_v<bool, Visitor&, const Key&, const Value&>
+        void traverse_from(const Key& lower, Visitor&& visitor) const;
+
         template<class Function>
         auto map(
             Function&& function, traversal_order order = traversal_order::left_root_right
@@ -183,6 +187,9 @@ class avl_tree {
         static void traverse_node(
             const node* current, Visitor& visitor, traversal_layout layout
         );
+
+        template<class Visitor>
+        bool traverse_from_node(const node* current, const Key& lower, Visitor& visitor) const;
 
         template<class K, class V, avl_compare<K> C, class Formatter>
             requires std::invocable<Formatter&, std::ostream&, const K&, const V&>
@@ -498,6 +505,32 @@ template<class Visitor>
 void avl_tree<Key, Value, Compare>::traverse(traversal_order order, Visitor&& visitor) const {
 
     traverse_node(root.get(), visitor, layout_for(order));
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class Visitor>
+    requires std::is_invocable_r_v<bool, Visitor&, const Key&, const Value&>
+void avl_tree<Key, Value, Compare>::traverse_from(const Key& lower, Visitor&& visitor) const {
+
+    traverse_from_node(root.get(), lower, visitor);
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class Visitor>
+bool avl_tree<Key, Value, Compare>::traverse_from_node(
+    const node* current, const Key& lower, Visitor& visitor
+) const {
+    if (!current) return true;
+
+    if (compare_values(current->key, lower)) {
+        return traverse_from_node(current->right.get(), lower, visitor);
+    }
+
+    if (!traverse_from_node(current->left.get(), lower, visitor)) return false;
+
+    const bool keep_going = std::invoke(visitor, current->key, current->value);
+
+    return keep_going && traverse_from_node(current->right.get(), lower, visitor);
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>

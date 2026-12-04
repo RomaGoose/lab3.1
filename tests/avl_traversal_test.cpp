@@ -4,11 +4,122 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
+
+namespace {
+
+template<class Tree>
+std::vector<int> keys_from(const Tree& tree, int lower) {
+
+    std::vector<int> keys;
+    tree.traverse_from(lower, [&](int key, const auto&) {
+        keys.push_back(key);
+        return true;
+    });
+
+    return keys;
+}
+
+class avl_traverse_from_test : public testing::Test {
+    protected:
+        avl_set<int> tree;
+
+        avl_traverse_from_test() {
+
+            for (int key : {10, 20, 30, 40, 50, 60, 70}) {
+                tree.insert(key);
+            }
+        }
+};
+
+}
+
+TEST_F(avl_traverse_from_test, includes_exact_match_after_rotations) {
+
+    EXPECT_EQ(keys_from(tree, 40), (std::vector<int>{40, 50, 60, 70}));
+}
+
+TEST_F(avl_traverse_from_test, starts_between_adjacent_keys) {
+
+    EXPECT_EQ(keys_from(tree, 35), (std::vector<int>{40, 50, 60, 70}));
+}
+
+TEST_F(avl_traverse_from_test, starts_below_minimum) {
+
+    EXPECT_EQ(keys_from(tree, 5), (std::vector<int>{10, 20, 30, 40, 50, 60, 70}));
+}
+
+TEST_F(avl_traverse_from_test, starts_above_maximum) {
+
+    EXPECT_TRUE(keys_from(tree, 75).empty());
+}
+
+TEST_F(avl_traverse_from_test, stops_in_left_subtree) {
+
+    std::vector<int> visited;
+    tree.traverse_from(10, [&](int key, const auto&) {
+        visited.push_back(key);
+        return false;
+    });
+
+    EXPECT_EQ(visited, (std::vector<int>{10}));
+}
+
+TEST(avl_traverse_from_edge_test, empty_tree) {
+
+    const avl_set<int> tree;
+
+    EXPECT_TRUE(keys_from(tree, 10).empty());
+}
+
+TEST(avl_traverse_from_edge_test, uses_reverse_comparator) {
+
+    avl_set<int, std::greater<int>> tree;
+    for (int key : {10, 20, 30, 40}) {
+        tree.insert(key);
+    }
+
+    EXPECT_EQ(keys_from(tree, 35), (std::vector<int>{30, 20, 10}));
+}
+
+TEST(avl_traverse_from_edge_test, reaches_near_maximum_with_logarithmic_comparisons) {
+
+    int comparisons = 0;
+    auto compare = [&](int left, int right) {
+        ++comparisons;
+        return left < right;
+    };
+    avl_set<int, decltype(compare)> tree(compare);
+    for (int key = 1; key <= 4095; ++key) {
+        tree.insert(key);
+    }
+
+    comparisons = 0;
+    tree.traverse_from(4094, [](int, const auto&) { return true; });
+
+    EXPECT_LE(comparisons, 24);
+}
+
+TEST(avl_traverse_from_edge_test, passes_map_entry_by_const_reference) {
+
+    avl_map<int, std::unique_ptr<int>> tree;
+    tree.insert(10, std::make_unique<int>(42));
+
+    std::vector<int> values;
+    tree.traverse_from(10, [&](auto& key, auto& value) {
+        static_assert(std::is_same_v<decltype(key), const int&>);
+        static_assert(std::is_same_v<decltype(value), const std::unique_ptr<int>&>);
+        values.push_back(*value);
+        return true;
+    });
+
+    EXPECT_EQ(values, (std::vector<int>{42}));
+}
 
 TEST(avl_print_test, empty_tree) {
     const avl_set<int> tree;
