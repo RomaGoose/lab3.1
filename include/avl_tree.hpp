@@ -36,8 +36,8 @@ class avl_tree {
             std::unique_ptr<node> left;
             std::unique_ptr<node> right;
 
-            template<class K, class V>
-            node(K&& key, V&& value);
+            template<class K, class... Args>
+            node(K&& key, Args&&... args);
         };
 
         static constexpr bool keys_only = avl_detail::keys_only<Value>;
@@ -106,6 +106,16 @@ class avl_tree {
                      std::constructible_from<Value, V&&>
         bool insert(Key&& key, V&& value);
 
+        template<class... Args>
+            requires avl_detail::copy_from_const<Key> &&
+                     std::constructible_from<Value, Args&&...>
+        std::pair<Value&, bool> try_emplace(const Key& key, Args&&... args);
+
+        template<class... Args>
+            requires std::constructible_from<Key, Key&&> &&
+                     std::constructible_from<Value, Args&&...>
+        std::pair<Value&, bool> try_emplace(Key&& key, Args&&... args);
+
         bool erase(const Key& key);
 
         template<class Visitor>
@@ -143,8 +153,11 @@ class avl_tree {
 
         node* find_node(const Key& key) const;
 
-        template<class K, class V>
-        bool insert_node(std::unique_ptr<node>& current, K&& key, V&& value);
+        template<class K, class... Args>
+        std::pair<Value&, bool> try_emplace_node(
+            std::unique_ptr<node>& current, K&& key, Args&&... args
+        );
+
         bool erase_node(std::unique_ptr<node>& current, const Key& value);
         
         static int height(const std::unique_ptr<node>& current) noexcept;
@@ -190,9 +203,9 @@ template<class Key, class Value, class Compare = std::less<Key>>
 using avl_map = avl_tree<Key, Value, Compare>;
 
 template<class Key, class Value, avl_compare<Key> Compare>
-template<class K, class V>
-avl_tree<Key, Value, Compare>::node::node(K&& key, V&& value)
-    : key(std::forward<K>(key)), value(std::forward<V>(value)) {}
+template<class K, class... Args>
+avl_tree<Key, Value, Compare>::node::node(K&& key, Args&&... args)
+    : key(std::forward<K>(key)), value(std::forward<Args>(args)...) {}
 
 template<class Key, class Value, avl_compare<Key> Compare>
 avl_tree<Key, Value, Compare>::avl_tree(const Compare& compare)
@@ -315,7 +328,8 @@ template<class V>
     requires std::constructible_from<Key, const Key&> &&
              std::constructible_from<Value, V&&>
 bool avl_tree<Key, Value, Compare>::insert(const Key& key, V&& value) {
-    return insert_node(root, key, std::forward<V>(value));
+
+    return try_emplace(key, std::forward<V>(value)).second;
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
@@ -323,30 +337,59 @@ template<class V>
     requires std::constructible_from<Key, Key&&> &&
              std::constructible_from<Value, V&&>
 bool avl_tree<Key, Value, Compare>::insert(Key&& key, V&& value) {
-    return insert_node(root, std::move(key), std::forward<V>(value));
+
+    return try_emplace(std::move(key), std::forward<V>(value)).second;
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
-template<class K, class V>
-bool avl_tree<Key, Value, Compare>::insert_node(
-    std::unique_ptr<node>& current, K&& key, V&& value
+template<class... Args>
+    requires avl_detail::copy_from_const<Key> &&
+             std::constructible_from<Value, Args&&...>
+std::pair<Value&, bool> avl_tree<Key, Value, Compare>::try_emplace(
+    const Key& key, Args&&... args
+) {
+
+    return try_emplace_node(root, key, std::forward<Args>(args)...);
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class... Args>
+    requires std::constructible_from<Key, Key&&> &&
+             std::constructible_from<Value, Args&&...>
+std::pair<Value&, bool> avl_tree<Key, Value, Compare>::try_emplace(
+    Key&& key, Args&&... args
+) {
+
+    return try_emplace_node(root, std::move(key), std::forward<Args>(args)...);
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+template<class K, class... Args>
+std::pair<Value&, bool> avl_tree<Key, Value, Compare>::try_emplace_node(
+    std::unique_ptr<node>& current, K&& key, Args&&... args
 ) {
     if (!current) {
-        current = std::make_unique<node>(std::forward<K>(key), std::forward<V>(value));
+        current = std::make_unique<node>(
+            std::forward<K>(key), 
+            std::forward<Args>(args)...
+        );
         ++size_;
-        return true;
+
+        return {current->value, true};
     }
 
-    bool inserted;
-    if (compare_values(key, current->key))
-        inserted = insert_node(current->left, std::forward<K>(key), std::forward<V>(value));
-    else if (compare_values(current->key, key))
-        inserted = insert_node(current->right, std::forward<K>(key), std::forward<V>(value));
-    else
-        return false;
+    const bool go_left = compare_values(key, current->key);
+    if (!go_left && !compare_values(current->key, key)) {
+        return {current->value, false};
+    }
 
-    if (inserted) balance(current);
-    return inserted;
+    auto& child = go_left ? current->left : current->right;
+    auto result = try_emplace_node(child, std::forward<K>(key), std::forward<Args>(args)...);
+    if (result.second) {
+        balance(current);
+    }
+
+    return result;
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>

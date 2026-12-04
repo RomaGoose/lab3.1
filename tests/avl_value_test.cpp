@@ -310,6 +310,54 @@ struct record {
     std::vector<int> entries;
 };
 
+TEST(avl_value_test, try_emplace_creates_value_from_arguments) {
+
+    avl_map<int, std::string> tree;
+    const int key = 7;
+
+    auto [value, inserted] = tree.try_emplace(key, 3, 'a');
+
+    EXPECT_TRUE(inserted);
+    EXPECT_EQ(value, "aaa");
+    EXPECT_EQ(tree.size(), 1u);
+}
+
+TEST(avl_value_test, try_emplace_returns_mutable_reference_after_rotation) {
+
+    avl_map<int, int> tree;
+    tree.insert(3, 30);
+    tree.insert(1, 10);
+
+    tree.try_emplace(2, 20).first = 25;
+
+    auto found = tree.find(2);
+    ASSERT_TRUE(found);
+    EXPECT_EQ(found->get(), 25);
+}
+
+struct counted_value {
+    explicit counted_value(int& constructions) {
+
+        ++constructions;
+    }
+
+    counted_value(const counted_value&) = delete;
+    counted_value(counted_value&&) = delete;
+};
+
+TEST(avl_value_test, try_emplace_reuses_existing_value_without_constructing) {
+
+    int constructions = 0;
+    avl_map<int, counted_value> tree;
+    auto& existing = tree.try_emplace(7, constructions).first;
+
+    auto [value, inserted] = tree.try_emplace(7, constructions);
+
+    EXPECT_FALSE(inserted);
+    EXPECT_EQ(&value, &existing);
+    EXPECT_EQ(constructions, 1);
+}
+
 TEST(avl_value_test, compare_records_by_key) {
     avl_map<int, record> tree;
     tree.insert(2, record{"first", {10, 20}});
