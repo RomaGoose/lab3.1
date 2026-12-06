@@ -54,7 +54,7 @@ void run_benchmarks(std::ostream& output) {
                 auto insertion = measure([&] {
                     std::size_t checksum = 0;
                     for (int value : values)
-                        checksum += tree.insert(value);
+                        checksum += tree.add(value);
                     return checksum;
                 });
                 auto present = measure([&] {
@@ -72,7 +72,7 @@ void run_benchmarks(std::ostream& output) {
                 auto removal = measure([&] {
                     std::size_t checksum = 0;
                     for (int value : values)
-                        checksum += tree.erase(value);
+                        checksum += tree.remove(value);
                     return checksum;
                 });
 

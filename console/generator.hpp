@@ -23,6 +23,6 @@ inline avl_set<int> generate_tree(
     std::uniform_int_distribution<int> distribution(minimum, maximum);
     avl_set<int> tree;
     while (tree.size() < count)
-        tree.insert(distribution(engine));
+        tree.add(distribution(engine));
     return tree;
 }

@@ -62,7 +62,7 @@ void console_state::insert_value() {
     }
 
     bool inserted = selected_mode == 0
-        ? numbers.current().insert(*value) : records.current().insert(*value, name);
+        ? numbers.current().add(*value) : records.current().add(*value, name);
     message = (inserted ? "Добавлено: " : "Уже есть: ") + std::to_string(*value);
 }
 
@@ -85,7 +85,7 @@ void console_state::erase_value() {
     auto value = read_value();
     if (!value) return;
     bool erased = selected_mode == 0
-        ? numbers.current().erase(*value) : records.current().erase(*value);
+        ? numbers.current().remove(*value) : records.current().remove(*value);
     message = (erased ? "Удалено: " : "Не найдено: ") + std::to_string(*value);
 }
 

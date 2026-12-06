@@ -32,7 +32,7 @@ class avl_traverse_from_test : public testing::Test {
         avl_traverse_from_test() {
 
             for (int key : {10, 20, 30, 40, 50, 60, 70}) {
-                tree.insert(key);
+                tree.add(key);
             }
         }
 };
@@ -81,7 +81,7 @@ TEST(avl_traverse_from_edge_test, uses_reverse_comparator) {
 
     avl_set<int, std::greater<int>> tree;
     for (int key : {10, 20, 30, 40}) {
-        tree.insert(key);
+        tree.add(key);
     }
 
     EXPECT_EQ(keys_from(tree, 35), (std::vector<int>{30, 20, 10}));
@@ -96,7 +96,7 @@ TEST(avl_traverse_from_edge_test, reaches_near_maximum_with_logarithmic_comparis
     };
     avl_set<int, decltype(compare)> tree(compare);
     for (int key = 1; key <= 4095; ++key) {
-        tree.insert(key);
+        tree.add(key);
     }
 
     comparisons = 0;
@@ -108,7 +108,7 @@ TEST(avl_traverse_from_edge_test, reaches_near_maximum_with_logarithmic_comparis
 TEST(avl_traverse_from_edge_test, passes_map_entry_by_const_reference) {
 
     avl_map<int, std::unique_ptr<int>> tree;
-    tree.insert(10, std::make_unique<int>(42));
+    tree.add(10, std::make_unique<int>(42));
 
     std::vector<int> values;
     tree.traverse_from(10, [&](auto& key, auto& value) {
@@ -136,7 +136,7 @@ TEST(avl_print_test, empty_tree) {
 
 TEST(avl_print_test, single_node) {
     avl_set<int> tree;
-    tree.insert(42);
+    tree.add(42);
     std::ostringstream output;
     print_tree(tree, output, [](std::ostream& stream, const int& value, const auto&) {
         stream << value;
@@ -148,7 +148,7 @@ TEST(avl_print_test, single_node) {
 TEST(avl_print_test, both_children_and_indentation) {
     avl_set<int> tree;
     for (int value : {4, 2, 6, 1, 3, 5, 7})
-        tree.insert(value);
+        tree.add(value);
     std::ostringstream output;
     print_tree(tree, output, [](std::ostream& stream, const int& value, const auto&) {
         stream << value;
@@ -168,8 +168,8 @@ TEST(avl_print_test, single_child_keeps_side_label) {
     for (int child : {1, 3}) {
         SCOPED_TRACE(child);
         avl_set<int> tree;
-        tree.insert(2);
-        tree.insert(child);
+        tree.add(2);
+        tree.add(child);
         std::ostringstream output;
         print_tree(tree, output, [](std::ostream& stream, const int& value, const auto&) {
             stream << value;
@@ -188,8 +188,8 @@ TEST(avl_print_test, custom_formatter_without_copying) {
         return left.key < right.key;
     };
     avl_set<item, decltype(compare)> tree(compare);
-    tree.insert(item{2, std::make_unique<int>(20)});
-    tree.insert(item{1, std::make_unique<int>(10)});
+    tree.add(item{2, std::make_unique<int>(20)});
+    tree.add(item{1, std::make_unique<int>(10)});
 
     auto formatter = [count = std::make_unique<int>(0)](
         std::ostream& stream, auto& value, const auto&
@@ -207,7 +207,7 @@ TEST(avl_print_test, custom_formatter_without_copying) {
 TEST(avl_print_test, formatter_exception_keeps_tree) {
     avl_set<int> tree;
     for (int value : {2, 1, 3})
-        tree.insert(value);
+        tree.add(value);
 
     int calls = 0;
     auto formatter = [&](std::ostream& stream, const int& value, const auto&) {
@@ -228,7 +228,7 @@ TEST(avl_print_test, formatter_exception_keeps_tree) {
 TEST(avl_traversal_test, all_orders) {
     avl_set<int> tree;
     for (int value : {4, 2, 6, 1, 3, 5, 7})
-        tree.insert(value);
+        tree.add(value);
 
     const std::vector<std::pair<traversal_order, std::vector<int>>> cases = {
         {traversal_order::root_left_right, {4, 2, 1, 3, 6, 5, 7}},
@@ -262,7 +262,7 @@ TEST(avl_traversal_test, empty_and_single_element) {
         EXPECT_EQ(calls, 0);
     }
 
-    tree.insert(42);
+    tree.add(42);
     for (auto order : orders) {
         std::vector<int> values;
         tree.traverse(order, [&](const int& value, const auto&) { values.push_back(value); });
@@ -277,7 +277,7 @@ TEST(avl_traversal_test, invalid_order) {
 
     EXPECT_THROW(tree.traverse(static_cast<traversal_order>(-1), visitor),
         std::invalid_argument);
-    tree.insert(1);
+    tree.add(1);
     EXPECT_THROW(tree.traverse(static_cast<traversal_order>(6), visitor),
         std::invalid_argument);
     EXPECT_EQ(calls, 0);
@@ -286,7 +286,7 @@ TEST(avl_traversal_test, invalid_order) {
 TEST(avl_traversal_test, move_only_visitor_receives_const_reference) {
     avl_set<int> tree;
     for (int value : {2, 1, 3})
-        tree.insert(value);
+        tree.add(value);
 
     int sum = 0;
     auto visitor = [scale = std::make_unique<int>(2), &sum](auto& value, const auto&) {
@@ -301,7 +301,7 @@ TEST(avl_traversal_test, move_only_visitor_receives_const_reference) {
 TEST(avl_traversal_test, visitor_exception_stops_traversal) {
     avl_set<int> tree;
     for (int value : {2, 1, 3})
-        tree.insert(value);
+        tree.add(value);
 
     int calls = 0;
     auto visitor = [&](const int&, const auto&) {

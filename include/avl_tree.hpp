@@ -89,22 +89,24 @@ class avl_tree {
         bool empty() const noexcept;
         std::optional<std::reference_wrapper<Value>> find(const Key& key);
         std::optional<std::reference_wrapper<const Value>> find(const Key& key) const;
+        Value& at(const Key& key) requires (!keys_only);
+        const Value& at(const Key& key) const requires (!keys_only);
         bool contains(const Key& value) const;
 
-        bool insert(const Key& key)
+        bool add(const Key& key)
             requires keys_only && avl_detail::copy_from_const<Key>;
-        bool insert(Key&& key)
+        bool add(Key&& key)
             requires keys_only && std::constructible_from<Key, Key&&>;
 
         template<class V>
-            requires std::constructible_from<Key, const Key&> &&
+            requires avl_detail::copy_from_const<Key> &&
                      std::constructible_from<Value, V&&>
-        bool insert(const Key& key, V&& value);
+        bool add(const Key& key, V&& value);
 
         template<class V>
             requires std::constructible_from<Key, Key&&> &&
                      std::constructible_from<Value, V&&>
-        bool insert(Key&& key, V&& value);
+        bool add(Key&& key, V&& value);
 
         template<class... Args>
             requires avl_detail::copy_from_const<Key> &&
@@ -116,7 +118,7 @@ class avl_tree {
                      std::constructible_from<Value, Args&&...>
         std::pair<Value&, bool> try_emplace(Key&& key, Args&&... args);
 
-        bool erase(const Key& key);
+        bool remove(const Key& key);
 
         template<class Visitor>
             requires std::invocable<Visitor&, const Key&, const Value&>
@@ -314,27 +316,43 @@ avl_tree<Key, Value, Compare>::find(const Key& key) const {
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
+Value& avl_tree<Key, Value, Compare>::at(const Key& key) requires (!keys_only) {
+    if (auto* found = find_node(key)) return found->value;
+
+    throw std::out_of_range("AVL key not found");
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
+const Value& avl_tree<Key, Value, Compare>::at(const Key& key) const requires (!keys_only) {
+    if (const auto* found = find_node(key)) return found->value;
+
+    throw std::out_of_range("AVL key not found");
+}
+
+template<class Key, class Value, avl_compare<Key> Compare>
 bool avl_tree<Key, Value, Compare>::contains(const Key& key) const {
     return find_node(key) != nullptr;
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
-bool avl_tree<Key, Value, Compare>::insert(const Key& key)
+bool avl_tree<Key, Value, Compare>::add(const Key& key)
     requires keys_only && avl_detail::copy_from_const<Key> {
-    return insert(key, std::monostate{});
+
+    return add(key, std::monostate{});
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
-bool avl_tree<Key, Value, Compare>::insert(Key&& key)
+bool avl_tree<Key, Value, Compare>::add(Key&& key)
     requires keys_only && std::constructible_from<Key, Key&&> {
-    return insert(std::move(key), std::monostate{});
+
+    return add(std::move(key), std::monostate{});
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
 template<class V>
-    requires std::constructible_from<Key, const Key&> &&
+    requires avl_detail::copy_from_const<Key> &&
              std::constructible_from<Value, V&&>
-bool avl_tree<Key, Value, Compare>::insert(const Key& key, V&& value) {
+bool avl_tree<Key, Value, Compare>::add(const Key& key, V&& value) {
 
     return try_emplace(key, std::forward<V>(value)).second;
 }
@@ -343,7 +361,7 @@ template<class Key, class Value, avl_compare<Key> Compare>
 template<class V>
     requires std::constructible_from<Key, Key&&> &&
              std::constructible_from<Value, V&&>
-bool avl_tree<Key, Value, Compare>::insert(Key&& key, V&& value) {
+bool avl_tree<Key, Value, Compare>::add(Key&& key, V&& value) {
 
     return try_emplace(std::move(key), std::forward<V>(value)).second;
 }
@@ -451,10 +469,12 @@ void avl_tree<Key, Value, Compare>::balance(std::unique_ptr<node>& current) noex
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
-bool avl_tree<Key, Value, Compare>::erase(const Key& key) {
-    bool erased = erase_node(root, key);
-    if (erased) --size_;
-    return erased;
+bool avl_tree<Key, Value, Compare>::remove(const Key& key) {
+
+    const bool removed = erase_node(root, key);
+    if (removed) --size_;
+
+    return removed;
 }
 
 template<class Key, class Value, avl_compare<Key> Compare>
@@ -574,7 +594,7 @@ auto avl_tree<Key, Value, Compare>::map(
     avl_tree result(compare);
 
     traverse(order, [&](const Key& key, const Value&) {
-        result.insert(std::invoke(function, key));
+        result.add(std::invoke(function, key));
     });
 
     return result;
@@ -638,9 +658,9 @@ auto avl_tree<Key, Value, Compare>::filter(
 
     traverse(order, [&](const Key& key, const Value& value) {
         if constexpr (keys_only) {
-            if (std::invoke(predicate, key)) result.insert(key);
+            if (std::invoke(predicate, key)) result.add(key);
         } else {
-            if (std::invoke(predicate, key, value)) result.insert(key, value);
+            if (std::invoke(predicate, key, value)) result.add(key, value);
         }
     });
 

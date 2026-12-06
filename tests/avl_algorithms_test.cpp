@@ -8,7 +8,7 @@
 TEST(avl_algorithms_test, set_map_merges_equivalent_results) {
     avl_set<int> tree;
     for (int key : {-2, 2, 3})
-        tree.insert(key);
+        tree.add(key);
 
     auto result = tree.map([](int key) { return std::abs(key); });
 
@@ -21,10 +21,10 @@ TEST(avl_algorithms_test, set_map_merges_equivalent_results) {
 
 TEST(avl_algorithms_test, map_changes_value_type_and_preserves_shape) {
     avl_map<int, std::string, std::greater<int>> tree;
-    tree.insert(2, "bb");
-    tree.insert(1, "a");
-    tree.insert(3, "ccc");
-    tree.insert(4, "dddd");
+    tree.add(2, "bb");
+    tree.add(1, "a");
+    tree.add(3, "ccc");
+    tree.add(4, "dddd");
 
     for (auto order : {traversal_order::root_left_right, traversal_order::root_right_left,
                        traversal_order::left_root_right, traversal_order::right_root_left,
@@ -54,7 +54,7 @@ TEST(avl_algorithms_test, map_changes_value_type_and_preserves_shape) {
 TEST(avl_algorithms_test, filter_receives_keys_in_a_set) {
     avl_set<int> tree;
     for (int key : {1, 2, 3})
-        tree.insert(key);
+        tree.add(key);
 
     auto result = tree.filter([](int key) { return key > 1; });
 
@@ -65,9 +65,9 @@ TEST(avl_algorithms_test, filter_receives_keys_in_a_set) {
 
 TEST(avl_algorithms_test, filter_receives_key_and_value_in_a_map) {
     avl_map<int, std::string> tree;
-    tree.insert(1, "Anna");
-    tree.insert(2, "Anna");
-    tree.insert(3, "Bob");
+    tree.add(1, "Anna");
+    tree.add(2, "Anna");
+    tree.add(3, "Bob");
 
     auto result = tree.filter([](int key, const std::string& name) {
         return key > 1 && name == "Anna";
@@ -82,8 +82,8 @@ TEST(avl_algorithms_test, reduce_uses_keys_or_values_in_requested_order) {
     avl_set<int> keys;
     avl_map<int, std::string> names;
     for (int key : {2, 1, 3}) {
-        keys.insert(key);
-        names.insert(key, std::string(1, static_cast<char>('a' + key - 1)));
+        keys.add(key);
+        names.add(key, std::string(1, static_cast<char>('a' + key - 1)));
     }
 
     auto sequence = keys.reduce(std::string{}, [](std::string acc, int key) {
