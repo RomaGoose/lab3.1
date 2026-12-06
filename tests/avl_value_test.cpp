@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 struct invalid_compare {
@@ -32,6 +33,12 @@ static_assert(!std::is_copy_assignable_v<avl_set<std::unique_ptr<int>>>);
 static_assert(std::is_move_constructible_v<avl_set<std::unique_ptr<int>>>);
 static_assert(std::is_move_assignable_v<avl_set<std::unique_ptr<int>>>);
 static_assert(!can_add_copy<avl_set<std::unique_ptr<int>>, std::unique_ptr<int>>);
+
+using avl_string_map = avl_map<int, std::string>;
+
+static_assert(std::same_as<avl_string_map::key_type, int>);
+static_assert(std::same_as<avl_string_map::mapped_type, std::string>);
+static_assert(std::same_as<avl_string_map::value_type, std::pair<const int, std::string>>);
 
 struct int_compare {
     bool descending;

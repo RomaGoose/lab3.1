@@ -26,8 +26,26 @@ enum class traversal_order {
     right_root_left
 };
 
+namespace avl_detail {
+
+template<class Key, class Value>
+struct dictionary_types {
+    using key_type = Key;
+    using value_type = Key;
+};
+
+template<class Key, class Value>
+    requires (!keys_only<Value>)
+struct dictionary_types<Key, Value> {
+    using key_type = Key;
+    using mapped_type = Value;
+    using value_type = std::pair<const Key, Value>;
+};
+
+}
+
 template<class Key, class Value = std::monostate, avl_compare<Key> Compare = std::less<Key>>
-class avl_tree {
+class avl_tree : public avl_detail::dictionary_types<Key, Value> {
     private:
         struct node {
             const Key key;
